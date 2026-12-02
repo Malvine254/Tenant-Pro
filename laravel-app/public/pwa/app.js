@@ -91,13 +91,32 @@
     send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
     check: '<path d="M5 12l5 5 9-10"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    back: '<path d="M19 12H5M12 5l-7 7 7 7"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>',
+    refresh: '<path d="M20 11a8 8 0 00-14-4L4 9"/><path d="M4 4v5h5M4 13a8 8 0 0014 4l2-2"/><path d="M20 20v-5h-5"/>',
+    dots: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 9h.01M9 15h.01M15 15h.01"/>',
+    out: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
   };
+  const HEAD = { '/invoices': 'Invoices', '/maintenance': 'Maintenance', '/support': 'Support', '/more': 'More', '/payments': 'Payment History', '/rental': 'Rental Info', '/notifications': 'Updates', '/account': 'Account' };
+  const BACK = { '/payments': '/more', '/rental': '/more', '/notifications': '/more', '/account': '/more' };
   const ic = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
   const TABS = [['/', 'home', 'Home'], ['/invoices', 'bill', 'Bills'], ['/maintenance', 'wrench', 'Repairs'], ['/support', 'chat', 'Chat'], ['/more', 'grid', 'More']];
 
-  function shell(active, html) {
+  function shell(active, html, o) {
+    o = o || {};
+    const p = path();
     const tabs = TABS.map((t) => `<a data-go="${t[0]}" class="${active === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></a>`).join('');
-    $app.innerHTML = `<div class="page">${html}</div><nav class="tabs">${tabs}</nav>`;
+    const back = o.back || BACK[p];
+    const left = back ? `<a data-go="${back}" class="hb" aria-label="Back">${ic('back')}</a>` : `<a data-go="/more" class="hb" aria-label="Menu">${ic('menu')}</a>`;
+    const bar = `<div class="bar">${left}<span>${esc(o.title || HEAD[p] || 'Starmax')}</span></div>`;
+    $app.innerHTML = `<header class="appbar${o.hero ? ' tall' : ''}">${bar}${o.hero || ''}</header><div class="page${o.hero ? ' lift' : ''}">${html}</div><nav class="tabs">${tabs}</nav>`;
   }
 
   let renderToken = 0;
@@ -247,43 +266,72 @@
   const initials = () => ((S.user.firstName || S.user.fullName || S.user.email || '?')[0] || '?').toUpperCase();
 
   // ---------- screens ----------
+  const st = (i) => String(i.status || '').toUpperCase();
+  const stats = (inv) => ({
+    paid: inv.filter((i) => st(i) === 'PAID').length,
+    overdue: inv.filter((i) => st(i) === 'OVERDUE' && balance(i) > 0).length,
+    pending: inv.filter((i) => st(i) !== 'PAID' && st(i) !== 'OVERDUE' && balance(i) > 0).length,
+  });
+  const profilesOf = (u) => (u.tenantProfiles && u.tenantProfiles.length ? u.tenantProfiles : (u.tenantProfile ? [u.tenantProfile] : []));
+
   async function home() {
     const [inv, notes] = await Promise.all([loadInvoices(true), api('GET', '/notifications').then(list).catch(() => [])]);
-    const due = inv.filter((i) => balance(i) > 0 && String(i.status).toUpperCase() !== 'PAID');
+    const due = inv.filter((i) => balance(i) > 0 && st(i) !== 'PAID');
     const total = due.reduce((s, i) => s + balance(i), 0);
     const unread = notes.filter((n) => !pick(n, 'isRead', 'is_read')).length;
     const name = S.user.firstName || S.user.fullName || 'there';
-    shell('/', `<div class="topbar"><div><div class="muted">Welcome back</div><h2 style="margin:0">${esc(name)}</h2></div>
-      <a data-go="/notifications" class="avatar">${ic('bell')}${unread ? '<sup>' + unread + '</sup>' : ''}</a></div>
-      <div class="card hero"><div class="muted">Outstanding balance</div><div class="big">${money(total)}</div>
-      <div class="muted">${due.length} unpaid bill${due.length === 1 ? '' : 's'}</div>
-      <a data-go="/invoices" class="btn">Pay now</a></div>
-      ${due.slice(0, 3).map((i) => `<div class="card row"><div><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))} · due ${date(pick(i, 'dueDate', 'due_date'))}</div></div><div><b>${money(balance(i))}</b></div></div>`).join('')}
-      <div class="tiles">
-        <a data-go="/rental" class="tile"><span class="ib">${ic('home')}</span>My rental</a>
-        <a data-go="/payments" class="tile"><span class="ib">${ic('card')}</span>Payments</a>
-        <a data-go="/support" class="tile"><span class="ib">${ic('chat')}</span>Support</a>
-      </div>
-      ${installHint()}`);
+    const profiles = profilesOf(S.user).filter((t) => t.isActive !== false);
+    const first = profiles[0] && profiles[0].unit || {};
+    const sub = [first.property && first.property.name, pick(first, 'unitName', 'unitNumber', 'unit_number')].filter(Boolean).join(' · ');
+    const s = stats(inv);
+    const hero = `<div class="hello"><div><div class="hi">Hi, ${esc(name)}</div><div class="hs">${esc(sub)}</div></div>
+      <a data-go="/notifications" class="mchip">${new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' })}${unread ? `<sup>${unread}</sup>` : ''}</a></div>`;
+    shell('/', `<div class="card due"><div class="row"><div><div class="eyebrow">TOTAL DUE</div><div class="big">${money(total)}</div>
+        <div class="muted">${due.length ? due.length + ' unpaid bill' + (due.length === 1 ? '' : 's') : 'All bills paid'}</div></div>
+        <a data-go="/invoices" class="btn pay ${due.length ? '' : 'off'}">Pay Now</a></div>
+      <div class="stats"><div><b class="red">${s.overdue + s.pending}</b><span>Outstanding</span></div><div><b class="amber">${s.pending}</b><span>Pending</span></div><div><b class="red">${s.overdue}</b><span>Overdue</span></div><div><b class="green">${s.paid}</b><span>Paid</span></div></div></div>
+      <div class="card"><div class="row"><b>My units</b><span class="pill ok">${profiles.length} active rental${profiles.length === 1 ? '' : 's'}</span></div>
+        ${profiles.map((t) => { const u = t.unit || {}; const pr = u.property || {}; return `<a data-go="/rental" class="unit"><span class="ib">${ic('home')}</span><div><b>${esc(pick(u, 'unitName', 'unitNumber', 'unit_number') || '')}</b><div class="muted">${esc(pr.name || '')}</div>
+          <div class="muted" style="margin-top:6px">${esc([pr.city, pick(pr, 'addressLine', 'address_line')].filter(Boolean).join(', '))}</div><b>${money(pick(u, 'rentAmount', 'rent_amount'))} / month</b></div></a>`; }).join('') || '<div class="muted" style="margin-top:8px">No active rental yet.</div>'}</div>
+      <div class="row sec"><h2>Bill Summary</h2><a data-go="/invoices" class="link">View all</a></div>
+      ${due.length ? due.slice(0, 4).map((i) => `<div class="card row"><div><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))} · due ${date(pick(i, 'dueDate', 'due_date'))}</div></div><b>${money(balance(i))}</b></div>`).join('')
+        : `<div class="clear">${ic('dots', 'big')}<b>All clear this month!</b><span>No outstanding bills for this month.</span></div>`}
+      ${installHint()}`, { hero });
   }
 
+  const filters = ['All', 'Pending', 'Upcoming', 'Paid', 'Overdue'];
   async function invoices() {
     const inv = await loadInvoices(true);
-    const unpaid = inv.filter((i) => balance(i) > 0 && String(i.status).toUpperCase() !== 'PAID');
-    const paid = inv.filter((i) => !unpaid.includes(i));
-    const row = (i, sel) => `<div class="card"><div class="sel">${sel ? `<input type="checkbox" class="pick" value="${esc(i.id)}" data-bal="${balance(i)}" checked>` : ''}
-      <div style="flex:1"><div class="row"><b>${esc(invTitle(i))}</b><span class="badge ${esc(i.status)}">${esc(i.status)}</span></div>
-      <div class="muted">${esc(unitLine(i))}</div><div class="muted">Due ${date(pick(i, 'dueDate', 'due_date'))}</div>
-      <div class="row" style="margin-top:6px"><span>${money(pick(i, 'totalAmount', 'total_amount', 'amount'))}</span><span class="muted">Balance ${money(balance(i))}</span></div>
-      <a href="#" class="pdf" data-id="${esc(i.id)}">Download PDF</a></div></div></div>`;
-    shell('/invoices', `<h2>Bills</h2>${unpaid.length ? unpaid.map((i) => row(i, true)).join('') : '<div class="card muted">No unpaid bills. You are all caught up.</div>'}
-      ${unpaid.length ? '<button class="btn" id="pay">Pay selected</button>' : ''}
-      ${paid.length ? '<h2 style="margin-top:20px">Paid</h2>' + paid.map((i) => row(i, false)).join('') : ''}`);
-    document.querySelectorAll('.pdf').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/invoices/' + a.dataset.id + '/pdf'); }; });
-    const b = $('#pay');
-    if (b) b.onclick = () => {
+    let flt = 'All', q = '';
+    const s = stats(inv);
+    const sum = (f) => inv.filter(f).reduce((a, i) => a + balance(i), 0);
+    const kind = (i) => (st(i) === 'PAID' || balance(i) <= 0) ? 'Paid' : st(i) === 'OVERDUE' ? 'Overdue' : (new Date(pick(i, 'dueDate', 'due_date')) > new Date() && st(i) === 'UNPAID' ? 'Upcoming' : 'Pending');
+    const row = (i) => {
+      const k = kind(i), open = balance(i) > 0 && st(i) !== 'PAID';
+      return `<div class="card inv"><div class="row top"><span class="avc">${ic('dots')}</span><div class="grow"><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))}</div>
+        <div class="kind ${k}">${k} · Due ${date(pick(i, 'dueDate', 'due_date'))}</div></div><b class="amt">${money(pick(i, 'totalAmount', 'total_amount', 'amount'))}</b></div>
+        <div class="row foot">${open ? `<label class="sel2"><input type="checkbox" class="pick" value="${esc(i.id)}" data-bal="${balance(i)}" checked> Pay ${money(balance(i))}</label>` : '<span class="green">All bills paid</span>'}
+        <a href="#" class="outbtn pdf" data-id="${esc(i.id)}">${ic('download')}Download</a></div></div>`;
+    };
+    const draw = () => {
+      const items = inv.filter((i) => (flt === 'All' || kind(i) === flt) && (!q || (invTitle(i) + unitLine(i)).toLowerCase().includes(q)));
+      $('#il').innerHTML = items.map(row).join('') || '<div class="card muted">No invoices found.</div>';
+      document.querySelectorAll('.pdf').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/invoices/' + a.dataset.id + '/pdf'); }; });
+      $('#pay').hidden = !document.querySelector('.pick');
+    };
+    shell('/invoices', `<h2 class="pt">Invoices</h2><div class="muted ps">Track due balances, overdue bills, and paid history</div>
+      <div class="kpis"><div class="k pend"><span>Pending</span><b>${money(sum((i) => balance(i) > 0 && st(i) !== 'OVERDUE'))}</b></div>
+        <div class="k paid"><span>Paid</span><b>${money(inv.filter((i) => st(i) === 'PAID').reduce((a, i) => a + Number(pick(i, 'totalAmount', 'total_amount', 'amount') || 0), 0))}</b></div>
+        <div class="k over"><span>Overdue</span><b>${s.overdue}</b></div></div>
+      <div class="search">${ic('search')}<input id="q" placeholder="Search invoices..."></div>
+      <div class="seg">${filters.map((f) => `<button class="${f === 'All' ? 'on' : ''}" data-f="${f}">${f}</button>`).join('')}</div>
+      <div id="il"></div><button class="btn dark" id="pay">Pay selected bills</button>`);
+    $('#q').oninput = (e) => { q = e.target.value.toLowerCase(); draw(); };
+    document.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => { flt = b.dataset.f; document.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
+    draw();
+    $('#pay').onclick = () => {
       const ids = [...document.querySelectorAll('.pick:checked')].map((c) => c.value);
-      const amt = [...document.querySelectorAll('.pick:checked')].reduce((s, c) => s + Number(c.dataset.bal), 0);
+      const amt = [...document.querySelectorAll('.pick:checked')].reduce((a, c) => a + Number(c.dataset.bal), 0);
       if (!ids.length) return toast('Select at least one bill');
       payDialog(ids, amt);
     };
@@ -294,20 +342,30 @@
     try { manual = await api('POST', '/payments/manual-instructions', { invoiceIds: ids }); } catch (_) {}
     const phone = (S.user.phoneNumber || '').replace(/^\+?254/, '0');
     const stk = !manual || manual.stkAvailable !== false;
-    shell('/invoices', `<h2>Pay ${money(amount)}</h2>
-      ${stk ? `<div class="card"><b>M-Pesa prompt (STK Push)</b><label>M-Pesa phone number</label><input id="ph" type="tel" value="${esc(phone)}">
-        <button class="btn" id="go">Send prompt</button><div class="muted" id="st" style="margin-top:8px"></div></div>` : ''}
-      ${manual && manual.available ? `<div class="card"><b>Pay manually</b><div class="muted">${esc(manual.paymentType === 'TILL' ? 'Buy Goods Till' : 'Paybill')}</div>
-        <div class="big">${esc(manual.businessNumber)}</div>${manual.accountReference ? `<div>Account: <b>${esc(manual.accountReference)}</b></div>` : ''}
-        ${manual.businessName ? `<div class="muted">${esc(manual.businessName)}</div>` : ''}${manual.note ? `<div class="muted">${esc(manual.note)}</div>` : ''}</div>` : ''}
-      ${!stk && !(manual && manual.available) ? `<div class="card muted">${esc((manual && (manual.stkMessage || manual.message)) || 'Payment is not available right now.')}</div>` : ''}
-      <button class="btn sec" id="back">Back</button>`);
-    $('#back').onclick = () => go('/invoices');
+    const hasManual = manual && manual.available;
+    const steps = hasManual ? (manual.paymentType === 'TILL'
+      ? ['Open M-PESA and choose Lipa na M-PESA.', 'Choose Buy Goods and Services.', 'Enter Till number ' + manual.businessNumber + '.', 'Enter the amount shown above and your M-PESA PIN.', 'Confirm the details before sending.']
+      : ['Open M-PESA and choose Lipa na M-PESA.', 'Choose Pay Bill.', 'Enter Business number ' + manual.businessNumber + '.', 'Enter Account number ' + (manual.accountReference || '') + '.', 'Enter the amount shown above and your M-PESA PIN.', 'Confirm the details before sending.']) : [];
+    shell('/invoices', `<div class="eyebrow sec">M-PESA DETAILS</div>
+      ${stk ? `<div class="card"><div class="of"><label>M-Pesa phone number</label>${ic('phone')}<input id="ph" type="tel" value="${esc(phone)}"></div><div class="muted hint">Use 07XXXXXXXX or 2547XXXXXXXX</div>
+        <div class="of"><label>Amount to pay</label><span class="kes">KES</span><input id="am" type="number" min="1" max="${amount}" placeholder="${amount}"></div><div class="muted hint">Leave empty to pay full balance: ${money(amount)}</div></div>
+        <button class="btn dark" id="go">${ic('phone')}Send M-Pesa Prompt</button><p class="pnote" id="st">You will receive an M-Pesa prompt on your phone. Starmax Tenant Services never asks for or stores your PIN.</p>` : ''}
+      ${hasManual ? `<div class="card manual"><b class="mt">STK prompt not working?</b><div class="muted">You can pay manually using the verified details below.</div>
+        ${manual.businessName ? `<div class="mn">${esc(manual.businessName)}</div>` : ''}<div class="mb">${manual.paymentType === 'TILL' ? 'Till number' : 'Paybill number'}: ${esc(manual.businessNumber)}</div>
+        ${manual.accountReference ? `<div>Account number: ${esc(manual.accountReference)}</div>` : ''}
+        <ol class="steps">${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+        <button class="outbtn wide" id="cp">${ic('copy')}Copy payment instructions</button>
+        <p class="imp">Important: Keep the M-Pesa confirmation SMS. Send the transaction code in Chat for verification. Your balance changes only after the payment is verified.</p></div>` : ''}
+      ${!stk && !hasManual ? `<div class="card muted">${esc((manual && (manual.stkMessage || manual.message)) || 'Payment is not available right now.')}</div>` : ''}`, { title: 'Make Payment', back: '/invoices' });
+    const cp = $('#cp');
+    if (cp) cp.onclick = () => { const t = steps.join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Instructions copied')).catch(() => toast('Copy not supported')); };
     const g = $('#go');
     if (g) g.onclick = async () => {
+      const amt = Number($('#am').value) || amount;
+      if (amt > amount) return toast('Amount cannot exceed ' + money(amount));
       g.disabled = true; $('#st').textContent = 'Sending…';
       try {
-        const r = await api('POST', '/payments/pay', { invoiceIds: ids, phoneNumber: $('#ph').value.trim(), amount });
+        const r = await api('POST', '/payments/pay', { invoiceIds: ids, phoneNumber: $('#ph').value.trim(), amount: amt });
         $('#st').textContent = (r.message || 'Prompt sent. Enter your M-Pesa PIN on your phone.') + ' We will update your bill once paid.';
         S.cache.invoices = null;
         setTimeout(() => { g.disabled = false; }, 15000);
@@ -317,30 +375,45 @@
 
   async function payments() {
     const ps = list(await api('GET', '/payments?per_page=100'));
-    shell('/more', `<h2>Payment history</h2>${ps.length ? ps.map((p) => `<div class="card"><div class="row"><b>${money(p.amount)}</b><span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>
-      <div class="muted">${date(pick(p, 'paidAt', 'paid_at', 'createdAt', 'created_at'))}${p.invoice ? ' · ' + esc(invTitle(p.invoice)) : ''}</div>
-      ${['SUCCESS', 'SUCCESSFUL', 'COMPLETED'].includes(String(p.status).toUpperCase()) ? `<a href="#" class="rc" data-id="${esc(p.id)}">Receipt PDF</a>` : ''}</div>`).join('') : '<div class="card muted">No payments yet.</div>'}`);
+    const label = (s) => { s = String(s || '').toUpperCase(); return ['SUCCESS', 'SUCCESSFUL', 'COMPLETED'].includes(s) ? 'Successful' : s.charAt(0) + s.slice(1).toLowerCase(); };
+    shell('/more', `<h2 class="pt">Payment History</h2><div class="muted ps">All recent and past M-Pesa transactions</div>${ps.length ? ps.map((p) => {
+      const ok = ['SUCCESS', 'SUCCESSFUL', 'COMPLETED'].includes(String(p.status).toUpperCase());
+      const n = (p.invoices && p.invoices.length) || (p.invoiceIds && p.invoiceIds.length) || (p.invoice ? 1 : 0);
+      const when = pick(p, 'paidAt', 'paid_at', 'createdAt', 'created_at');
+      const code = pick(p, 'mpesaReceipt', 'mpesa_receipt', 'receiptNumber', 'transactionCode');
+      return `<div class="card pay"><div class="row top"><span class="avc">${ic('dots')}</span><b class="amt grow">${money(p.amount)}</b><span class="pill ${ok ? 'ok' : (String(p.status).toUpperCase() === 'PENDING' ? 'warn' : 'bad')}">${esc(label(p.status))}</span></div>
+        <hr><b>${n ? n + ' bill' + (n === 1 ? '' : 's') + ' · ' : ''}${esc(new Date(when).toLocaleDateString('en-KE', { month: 'short', year: 'numeric' }))}</b>
+        <div class="kv"><span>Transaction code</span><b>${esc(code || 'Not available')}</b></div>
+        <div class="kv"><span>Phone</span><b>${esc(pick(p, 'phoneNumber', 'phone_number') || '')}</b></div>
+        <div class="kv"><span>Date &amp; time</span><b>${esc(isNaN(new Date(when)) ? '' : new Date(when).toLocaleString('en-KE', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }))}</b></div>
+        ${ok ? `<a href="#" class="outbtn wide rc" data-id="${esc(p.id)}">${ic('download')}Download Official Receipt (PDF)</a>` : ''}</div>`;
+    }).join('') : '<div class="card muted">No payments yet.</div>'}`);
     document.querySelectorAll('.rc').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/payments/' + a.dataset.id + '/receipt-pdf'); }; });
   }
 
   async function rental() {
     S.user = await api('GET', '/users/me/profile');
-    let profiles = S.user.tenantProfiles && S.user.tenantProfiles.length ? S.user.tenantProfiles : (S.user.tenantProfile ? [S.user.tenantProfile] : []);
+    const profiles = profilesOf(S.user);
     let trust = null; try { trust = await api('GET', '/users/me/trust-score'); } catch (_) {}
-    shell('/more', `<h2>My rental</h2>${profiles.length ? profiles.map((t) => {
+    shell('/more', `<a data-go="/support" class="card help"><span class="ib">${ic('chat')}</span><div><b>Need help with your rental?</b><div class="muted">Message your property manager</div></div>${ic('arrow', 'chev')}</a>
+      <h2 class="pt">Your homes</h2><div class="muted ps">Unit and property details update automatically</div>
+      ${profiles.length ? profiles.map((t) => {
       const u = t.unit || {}; const pr = u.property || {}; const ll = pr.landlord || {};
       const photos = (pick(u, 'interiorGallery', 'interior_gallery') || []);
       const pid = pr.id || '';
-      return `<div class="card"><b>${esc(pr.name || 'Property')}</b><div class="muted">${esc([pick(pr, 'addressLine', 'address_line'), pr.city].filter(Boolean).join(', '))}</div>
-        <div style="margin-top:8px">Unit <b>${esc(pick(u, 'unitName', 'unitNumber', 'unit_number') || '')}</b>${u.bedrooms != null ? ' · ' + u.bedrooms + ' bed' : ''}</div>
-        <div>Rent <b>${money(pick(u, 'rentAmount', 'rent_amount'))}</b></div>
-        <div class="muted">Moved in ${date(t.moveInDate)} · ${t.isActive === false ? 'Ended' : 'Active'}</div>
-        ${ll.id ? `<div class="muted">Landlord: ${esc(pick(ll, 'fullName', 'full_name') || [ll.firstName, ll.lastName].filter(Boolean).join(' '))} ${esc(pick(ll, 'phoneNumber', 'phone_number') || '')}</div>` : ''}
-        ${photos.length ? '<div class="photos">' + photos.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.label)}" loading="lazy">`).join('') + '</div>' : ''}
-        <a href="#" class="lease" data-p="${esc(pid)}">Lease agreement PDF</a></div>`;
+      return `<div class="card home"><div class="cover" ${photos[0] ? `style="background-image:linear-gradient(transparent 35%,rgba(7,18,38,.7)),url('${esc(photos[0].url)}')"` : ''}>
+          <a href="#" class="lease dl" data-p="${esc(pid)}" aria-label="Lease agreement">${ic('download')}</a><span class="pill ok">1 unit</span>
+          <div class="cn"><b>${esc(pr.name || 'Property')}</b><div>${esc([pr.city, pick(pr, 'addressLine', 'address_line')].filter(Boolean).join(', '))}</div></div></div>
+        <div class="inner"><div class="row"><b>Your units</b><span class="muted">${t.isActive === false ? 'Ended' : 'Active'}</span></div>
+          <div class="ucard"><b>Unit ${esc(pick(u, 'unitName', 'unitNumber', 'unit_number') || '')}</b>${u.bedrooms != null ? `<div><span class="pill info">${u.bedrooms} bedroom${u.bedrooms == 1 ? '' : 's'}</span></div>` : ''}
+            <div class="kv"><span>Monthly rent</span><b>${money(pick(u, 'rentAmount', 'rent_amount'))}</b></div>
+            ${u.floor != null ? `<div class="kv"><span>Floor</span><b>${esc(u.floor)}</b></div>` : ''}
+            <div class="kv"><span>Moved in</span><b>${date(t.moveInDate)}</b></div>
+            ${ll.id ? `<div class="kv"><span>Landlord</span><b>${esc(pick(ll, 'fullName', 'full_name') || [ll.firstName, ll.lastName].filter(Boolean).join(' '))}</b></div>` : ''}
+            ${photos.length > 1 ? '<div class="photos">' + photos.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.label)}" loading="lazy">`).join('') + '</div>' : (photos.length ? '' : '<div class="nophoto">Room photos have not been added for this unit yet.</div>')}</div></div></div>`;
     }).join('') : '<div class="card muted">No active rental yet. Ask your landlord for an invite code.</div>'}
-      <div class="card"><b>Join a property</b><label>Invitation code</label><input id="code"><button class="btn sm" id="join" style="margin-top:10px">Join</button></div>
-      ${trust ? `<div class="card"><b>Trust score</b><div class="big">${esc(pick(trust, 'score', 'totalScore') ?? '-')}</div><a href="#" id="cert">Download certificate</a></div>` : ''}`);
+      <div class="card"><b>Join a property</b><div class="of"><label>Invitation code</label><input id="code"></div><button class="btn dark" id="join">Join</button></div>
+      ${trust ? `<div class="card"><b>Trust score</b><div class="big">${esc(pick(trust, 'score', 'totalScore') ?? '-')}</div><a href="#" id="cert" class="outbtn wide">${ic('download')}Download certificate</a></div>` : ''}`);
     document.querySelectorAll('.lease').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/users/me/lease-pdf' + (a.dataset.p ? '?property_id=' + a.dataset.p : '')); }; });
     const c = $('#cert'); if (c) c.onclick = (e) => { e.preventDefault(); openPdf('/users/me/trust-certificate'); };
     $('#join').onclick = async () => {
@@ -351,7 +424,7 @@
 
   async function maintenance() {
     const items = list(await api('GET', '/maintenance'));
-    shell('/maintenance', `<h2>Maintenance</h2>
+    shell('/maintenance', `
       <div class="card"><b>New request</b><label>Title</label><input id="t"><label>Description</label><textarea id="d"></textarea>
       <label>Priority</label><select id="pr"><option>LOW</option><option selected>MEDIUM</option><option>HIGH</option></select>
       <button class="btn" id="sub">Submit request</button></div>
@@ -366,10 +439,11 @@
 
   async function notifications() {
     const items = list(await api('GET', '/notifications'));
-    shell('/more', `<div class="row"><h2>Notifications</h2>${items.length ? '<button class="btn sm sec" id="all">Mark all read</button>' : ''}</div>
-      ${items.map((n) => `<div class="card ${pick(n, 'isRead', 'is_read') ? '' : 'unread'}" data-id="${esc(n.id)}"><b>${esc(n.title)}</b><div>${esc(n.message)}</div><div class="muted">${time(pick(n, 'createdAt', 'created_at'))}</div></div>`).join('') || '<div class="card muted">Nothing here yet.</div>'}
-      <div class="card"><b>Push notifications</b><div class="muted">Get alerts on this device.</div><button class="btn sm" id="push">Enable</button></div>`);
-    document.querySelectorAll('[data-id]').forEach((el) => { el.onclick = () => { api('PATCH', '/notifications/' + el.dataset.id + '/read').catch(() => {}); el.classList.remove('unread'); }; });
+    shell('/more', `<div class="card inbox"><div class="muted">Inbox</div><h2>Updates</h2><div class="muted">Payment, maintenance, and account updates in one timeline.</div>${items.length ? '<button class="btn dark" id="all">Mark all read</button>' : ''}</div>
+      <div class="row hl"><b>Unread items are highlighted</b><span class="muted">Tap any card</span></div>
+      ${items.map((n) => `<div class="card note ${pick(n, 'isRead', 'is_read') ? '' : 'unread'}" data-id="${esc(n.id)}"><span class="avc">${ic('bell')}</span><div class="grow"><b>${esc(n.title)}</b><div class="sub">${esc(n.type ? String(n.type).replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) + ' · ' : '')}${esc(time(pick(n, 'createdAt', 'created_at')))}</div><div class="msgtxt">${esc(n.message)}</div></div>${pick(n, 'isRead', 'is_read') ? '' : '<i class="dot"></i>'}</div>`).join('') || '<div class="card muted">Nothing here yet.</div>'}
+      <div class="card"><b>Push notifications</b><div class="muted">Get alerts on this device.</div><button class="btn dark" id="push">Enable</button></div>`);
+    document.querySelectorAll('[data-id]').forEach((el) => { el.onclick = () => { api('PATCH', '/notifications/' + el.dataset.id + '/read').catch(() => {}); el.classList.remove('unread'); const d = el.querySelector('.dot'); if (d) d.remove(); }; });
     const all = $('#all'); if (all) all.onclick = async () => { try { await api('POST', '/notifications/mark-all-read'); render(); } catch (e) { toast(e.message); } };
     $('#push').onclick = enablePush;
     if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => { if (s && $('#push')) $('#push').textContent = 'Turn off'; }).catch(() => {});
@@ -406,7 +480,7 @@
   const TOPICS = ['General', 'Billing', 'Maintenance', 'Lease', 'Security', 'Utilities'];
   async function support() {
     let topic = 'General', attach = null;
-    shell('/support', `<h2>Support chat</h2><div id="tp"></div><div class="msgs" id="ms"></div><div style="height:70px"></div>`);
+    shell('/support', `<div id="tp"></div><div class="msgs" id="ms"></div><div style="height:70px"></div>`);
     $('.page').insertAdjacentHTML('afterend', `<div class="chatbar"><div class="in"><label class="chip" style="margin:0;cursor:pointer">${ic('clip')}<input id="fl" type="file" hidden></label><input type="text" id="tx" placeholder="Type a message"><button class="btn sm" id="sd">${ic('send')}</button></div></div>`);
     const tp = $('#tp');
     const drawTopics = () => { tp.innerHTML = TOPICS.map((t) => `<button class="chip ${t === topic ? 'on' : ''}" data-t="${t}">${t}</button>`).join(''); tp.querySelectorAll('.chip').forEach((c) => { c.onclick = () => { topic = c.dataset.t; drawTopics(); }; }); };
@@ -441,8 +515,7 @@
   // ---------- more / account ----------
   async function more() {
     const item = (go, icon, label) => `<div class="card menu"><a data-go="${go}" href="#"><span class="ib">${ic(icon)}</span>${label}${ic('chev', 'chev')}</a></div>`;
-    shell('/more', `<h2>More</h2>
-      ${item('/rental', 'home', 'My rental')}${item('/payments', 'card', 'Payment history')}${item('/notifications', 'bell', 'Notifications')}${item('/account', 'user', 'Account & settings')}
+    shell('/more', `${item('/rental', 'home', 'My rental')}${item('/payments', 'card', 'Payment history')}${item('/notifications', 'bell', 'Notifications')}${item('/account', 'user', 'Account & settings')}
       <div class="card menu"><a href="${window.PWA.apkUrl}"><span class="ib">${ic('phone')}</span>Android app (APK)${ic('chev', 'chev')}</a></div>
       <button class="btn sec" id="lo">Sign out</button>`);
     $('#lo').onclick = () => logout();
@@ -451,18 +524,34 @@
   async function account() {
     S.user = await api('GET', '/users/me/profile');
     const u = S.user; const s = u.appSettings || {};
-    shell('/more', `<h2>Account</h2><div class="card" style="text-align:center">
-      ${u.profileImageUrl ? `<img class="avatar" style="width:84px;height:84px;margin:0 auto" src="${esc(u.profileImageUrl)}" alt="">` : `<div class="avatar" style="width:84px;height:84px;margin:0 auto;font-size:30px">${esc(initials())}</div>`}
-      <label class="chip" style="margin-top:10px;cursor:pointer">Change photo<input id="img" type="file" accept="image/*" hidden></label></div>
-      <div class="card"><label>First name</label><input id="fn" value="${esc(u.firstName || '')}"><label>Last name</label><input id="ln" value="${esc(u.lastName || '')}">
-      <label>Phone</label><input id="ph" value="${esc(u.phoneNumber || '')}"><label>Email</label><input id="em" value="${esc(u.email || '')}">
-      <label>Emergency contact name</label><input id="en" value="${esc(u.emergencyContactName || '')}"><label>Emergency contact phone</label><input id="ep" value="${esc(u.emergencyContactPhone || '')}">
-      <button class="btn" id="sv">Save profile</button></div>
-      <div class="card"><div class="switch"><span>Push notifications</span><input type="checkbox" id="s1" ${s.notificationsEnabled !== false ? 'checked' : ''}></div>
-      <div class="switch"><span>Email notifications</span><input type="checkbox" id="s2" ${s.emailNotificationsEnabled !== false ? 'checked' : ''}></div></div>
-      <div class="card"><b>Change password</b><label>Current password</label><input id="cp" type="password"><label>New password</label><input id="np" type="password" minlength="8">
-      <button class="btn" id="pw">Update password</button></div>
-      <button class="btn sec" id="lo">Sign out</button>`);
+    const row = (icon, title, sub, right, id) => `<div class="li" ${id ? `id="${id}"` : ''}><span class="lic">${ic(icon)}</span><div class="grow"><b>${title}</b><div class="muted">${sub}</div></div>${right}</div>`;
+    const go2 = ic('arrow', 'chev');
+    const tog = (id, on) => `<label class="tg"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
+    const name = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.fullName || 'Tenant';
+    shell('/more', `<div class="card prof">${u.profileImageUrl ? `<img class="pic" src="${esc(u.profileImageUrl)}" alt="">` : `<div class="pic">${esc(initials())}</div>`}
+      <div class="grow"><b>${esc(name)}</b><div class="muted">${esc(u.email || '')}</div><div class="muted">${esc(u.phoneNumber || '')}</div></div>
+      <label class="link" style="cursor:pointer">Edit<input id="img" type="file" accept="image/*" hidden></label></div>
+      <div class="eyebrow sec">ACCOUNT</div><div class="card list">
+        ${row('user', 'Account details', 'Update your personal information', go2, 'r-det')}
+        <div class="panel" id="p-det" hidden><label>First name</label><input id="fn" value="${esc(u.firstName || '')}"><label>Last name</label><input id="ln" value="${esc(u.lastName || '')}">
+          <label>Email</label><input id="em" value="${esc(u.email || '')}"><label>Emergency contact name</label><input id="en" value="${esc(u.emergencyContactName || '')}">
+          <label>Emergency contact phone</label><input id="ep" value="${esc(u.emergencyContactPhone || '')}"><label>Phone</label><input id="ph" value="${esc(u.phoneNumber || '')}"><button class="btn dark" id="sv">Save profile</button></div>
+        ${row('phone', 'Payment phone', esc(u.phoneNumber || 'Not set'), go2, 'r-ph')}</div>
+      <div class="eyebrow sec">PREFERENCES</div><div class="card list">
+        ${row('bell', 'Notifications', 'Bill reminders, updates and alerts', tog('s1', s.notificationsEnabled !== false))}
+        ${row('mail', 'Email notifications', 'Receive updates via email', tog('s2', s.emailNotificationsEnabled !== false))}</div>
+      <div class="eyebrow sec">SECURITY</div><div class="card list">
+        ${row('lock', 'Security', 'Change password', go2, 'r-pw')}
+        <div class="panel" id="p-pw" hidden><label>Current password</label><input id="cp" type="password"><label>New password</label><input id="np" type="password" minlength="8"><button class="btn dark" id="pw">Update password</button></div></div>
+      <div class="eyebrow sec">SUPPORT</div><div class="card list">
+        ${row('refresh', 'Check for Updates', 'The app updates automatically · Tap to check', go2, 'r-up')}
+        ${row('help', 'Help &amp; support', 'FAQs and contact support', go2, 'r-help')}</div>
+      <button class="btn outbtn wide" id="lo">${ic('out')}Sign out</button>`);
+    $('#r-det').onclick = () => { $('#p-det').hidden = !$('#p-det').hidden; };
+    $('#r-ph').onclick = () => { $('#p-det').hidden = false; $('#ph').focus(); };
+    $('#r-pw').onclick = () => { $('#p-pw').hidden = !$('#p-pw').hidden; };
+    $('#r-help').onclick = () => go('/support');
+    $('#r-up').onclick = async () => { try { const r = await navigator.serviceWorker.getRegistration('/app/'); if (r) await r.update(); toast('You are on the latest version'); } catch (_) { toast('Could not check for updates'); } };
     $('#sv').onclick = async () => {
       try {
         S.user = await api('PATCH', '/users/me/profile', { firstName: $('#fn').value, lastName: $('#ln').value, phoneNumber: $('#ph').value, email: $('#em').value, emergencyContactName: $('#en').value, emergencyContactPhone: $('#ep').value });
