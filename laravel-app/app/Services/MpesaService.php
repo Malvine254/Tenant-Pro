@@ -63,7 +63,7 @@ class MpesaService
     private function resolveDarajaConfig(?array $landlordSettings): array
     {
         $settings = is_array($landlordSettings) ? $landlordSettings : [];
-        $paymentType = strtoupper((string) ($settings['payment_type'] ?? 'PAYBILL'));
+        $paymentType = strtoupper((string) ($settings['payment_type'] ?? 'TILL'));
 
         if ($paymentType === 'TILL') {
             $shortcode = trim((string) ($settings['till_number'] ?? ''));
@@ -71,8 +71,11 @@ class MpesaService
                 throw new RuntimeException('A Till number must be configured before requesting an STK Push.');
             }
 
+            // Buy Goods pushes are made against the store (head office) number that owns the passkey; the till receives the funds.
+            $storeNumber = trim((string) ($this->platformSettings->daraja()['shortcode'] ?? ''));
+
             return [
-                'shortcode' => $shortcode,
+                'shortcode' => $storeNumber !== '' ? $storeNumber : $shortcode,
                 'passkey' => (string) $this->platformSettings->daraja()['passkey'],
                 'transaction_type' => 'CustomerBuyGoodsOnline',
                 'party_b' => $shortcode,

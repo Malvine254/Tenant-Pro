@@ -154,7 +154,7 @@ class PaymentController extends Controller
         $settings = $landlord && is_array($landlord->app_settings)
             ? ($landlord->app_settings['paymentSettings'] ?? [])
             : [];
-        $type = strtoupper((string) ($settings['payment_type'] ?? 'PAYBILL')) === 'TILL' ? 'TILL' : 'PAYBILL';
+        $type = strtoupper((string) ($settings['payment_type'] ?? 'TILL')) === 'PAYBILL' ? 'PAYBILL' : 'TILL';
         $configuredNumber = trim((string) ($type === 'TILL'
             ? ($settings['till_number'] ?? '')
             : ($settings['paybill_number'] ?? '')));

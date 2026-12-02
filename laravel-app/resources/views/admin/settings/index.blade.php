@@ -435,8 +435,8 @@
                     <div class="field">
                         <label for="payment_type">Payment channel</label>
                         <select id="payment_type" name="payment_type" required>
-                            <option value="PAYBILL" {{ (($paymentSettings['payment_type'] ?? 'PAYBILL') === 'PAYBILL') ? 'selected' : '' }}>PayBill</option>
-                            <option value="TILL" {{ (($paymentSettings['payment_type'] ?? 'PAYBILL') === 'TILL') ? 'selected' : '' }}>Till</option>
+                            <option value="TILL" {{ (($paymentSettings['payment_type'] ?? 'TILL') === 'TILL') ? 'selected' : '' }}>Till (Buy Goods)</option>
+                            <option value="PAYBILL" {{ (($paymentSettings['payment_type'] ?? 'TILL') === 'PAYBILL') ? 'selected' : '' }}>PayBill</option>
                         </select>
                     </div>
 

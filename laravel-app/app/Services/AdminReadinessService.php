@@ -29,7 +29,7 @@ class AdminReadinessService
         if ($user->isLandlord()) {
             $owner = $user->isLandlordStaff() ? $user->landlordAccountOwner()->first() : $user;
             $settings = $owner && is_array($owner->app_settings) ? ($owner->app_settings['paymentSettings'] ?? []) : [];
-            $paymentType = strtoupper((string) ($settings['payment_type'] ?? 'PAYBILL')) === 'TILL' ? 'TILL' : 'PAYBILL';
+            $paymentType = strtoupper((string) ($settings['payment_type'] ?? 'TILL')) === 'PAYBILL' ? 'PAYBILL' : 'TILL';
             $number = trim((string) ($paymentType === 'TILL'
                 ? ($settings['till_number'] ?? '')
                 : ($settings['paybill_number'] ?? '')));
