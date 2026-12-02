@@ -76,10 +76,27 @@
     if (a) { e.preventDefault(); go(a.getAttribute('data-go')); }
   });
 
-  const TABS = [['/', '🏠', 'Home'], ['/invoices', '🧾', 'Bills'], ['/maintenance', '🛠', 'Repairs'], ['/support', '💬', 'Chat'], ['/more', '☰', 'More']];
+  const ICONS = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    bill: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    wrench: '<path d="M14.7 6.3a4 4 0 005.4 5.4l-9.4 9.4a2.1 2.1 0 01-3-3z"/><path d="M14.7 6.3l3-3 3 3-3 3"/>',
+    chat: '<path d="M21 12a8 8 0 01-11.5 7.2L4 21l1.8-5.5A8 8 0 1121 12z"/>',
+    grid: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+    bell: '<path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8z"/><path d="M10 20a2 2 0 004 0"/>',
+    card: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+    clip: '<path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14.5 7"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+    check: '<path d="M5 12l5 5 9-10"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+  };
+  const ic = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+  const TABS = [['/', 'home', 'Home'], ['/invoices', 'bill', 'Bills'], ['/maintenance', 'wrench', 'Repairs'], ['/support', 'chat', 'Chat'], ['/more', 'grid', 'More']];
 
   function shell(active, html) {
-    const tabs = TABS.map((t) => `<a data-go="${t[0]}" class="${active === t[0] ? 'on' : ''}"><b>${t[1]}</b>${t[2]}</a>`).join('');
+    const tabs = TABS.map((t) => `<a data-go="${t[0]}" class="${active === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></a>`).join('');
     $app.innerHTML = `<div class="page">${html}</div><nav class="tabs">${tabs}</nav>`;
   }
 
@@ -237,12 +254,16 @@
     const unread = notes.filter((n) => !pick(n, 'isRead', 'is_read')).length;
     const name = S.user.firstName || S.user.fullName || 'there';
     shell('/', `<div class="topbar"><div><div class="muted">Welcome back</div><h2 style="margin:0">${esc(name)}</h2></div>
-      <a data-go="/notifications" class="avatar" style="text-decoration:none;color:#fff">🔔${unread ? '<sup>' + unread + '</sup>' : ''}</a></div>
-      <div class="card"><div class="muted">Outstanding balance</div><div class="big">${money(total)}</div>
+      <a data-go="/notifications" class="avatar">${ic('bell')}${unread ? '<sup>' + unread + '</sup>' : ''}</a></div>
+      <div class="card hero"><div class="muted">Outstanding balance</div><div class="big">${money(total)}</div>
       <div class="muted">${due.length} unpaid bill${due.length === 1 ? '' : 's'}</div>
-      <a data-go="/invoices" class="btn" style="text-align:center;text-decoration:none">Pay now</a></div>
+      <a data-go="/invoices" class="btn">Pay now</a></div>
       ${due.slice(0, 3).map((i) => `<div class="card row"><div><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))} · due ${date(pick(i, 'dueDate', 'due_date'))}</div></div><div><b>${money(balance(i))}</b></div></div>`).join('')}
-      <div class="card"><a data-go="/rental" href="#">My rental</a> · <a data-go="/payments" href="#">Payment history</a> · <a data-go="/support" href="#">Contact landlord</a></div>
+      <div class="tiles">
+        <a data-go="/rental" class="tile"><span class="ib">${ic('home')}</span>My rental</a>
+        <a data-go="/payments" class="tile"><span class="ib">${ic('card')}</span>Payments</a>
+        <a data-go="/support" class="tile"><span class="ib">${ic('chat')}</span>Support</a>
+      </div>
       ${installHint()}`);
   }
 
@@ -255,7 +276,7 @@
       <div class="muted">${esc(unitLine(i))}</div><div class="muted">Due ${date(pick(i, 'dueDate', 'due_date'))}</div>
       <div class="row" style="margin-top:6px"><span>${money(pick(i, 'totalAmount', 'total_amount', 'amount'))}</span><span class="muted">Balance ${money(balance(i))}</span></div>
       <a href="#" class="pdf" data-id="${esc(i.id)}">Download PDF</a></div></div></div>`;
-    shell('/invoices', `<h2>Bills</h2>${unpaid.length ? unpaid.map((i) => row(i, true)).join('') : '<div class="card muted">No unpaid bills 🎉</div>'}
+    shell('/invoices', `<h2>Bills</h2>${unpaid.length ? unpaid.map((i) => row(i, true)).join('') : '<div class="card muted">No unpaid bills. You are all caught up.</div>'}
       ${unpaid.length ? '<button class="btn" id="pay">Pay selected</button>' : ''}
       ${paid.length ? '<h2 style="margin-top:20px">Paid</h2>' + paid.map((i) => row(i, false)).join('') : ''}`);
     document.querySelectorAll('.pdf').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/invoices/' + a.dataset.id + '/pdf'); }; });
@@ -386,7 +407,7 @@
   async function support() {
     let topic = 'General', attach = null;
     shell('/support', `<h2>Support chat</h2><div id="tp"></div><div class="msgs" id="ms"></div><div style="height:70px"></div>`);
-    $('.page').insertAdjacentHTML('afterend', `<div class="chatbar"><div class="in"><label class="chip" style="margin:0;cursor:pointer">📎<input id="fl" type="file" hidden></label><input type="text" id="tx" placeholder="Type a message"><button class="btn sm" id="sd">Send</button></div></div>`);
+    $('.page').insertAdjacentHTML('afterend', `<div class="chatbar"><div class="in"><label class="chip" style="margin:0;cursor:pointer">${ic('clip')}<input id="fl" type="file" hidden></label><input type="text" id="tx" placeholder="Type a message"><button class="btn sm" id="sd">${ic('send')}</button></div></div>`);
     const tp = $('#tp');
     const drawTopics = () => { tp.innerHTML = TOPICS.map((t) => `<button class="chip ${t === topic ? 'on' : ''}" data-t="${t}">${t}</button>`).join(''); tp.querySelectorAll('.chip').forEach((c) => { c.onclick = () => { topic = c.dataset.t; drawTopics(); }; }); };
     drawTopics();
@@ -395,7 +416,7 @@
       const ms = list(await api('GET', '/support/messages')).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
       const box = $('#ms'); if (!box) return;
       if (ms.length === lastCount) return; lastCount = ms.length;
-      box.innerHTML = ms.map((m) => `<div class="msg ${m.isFromTenant ? 'me' : ''}">${m.isAi ? '🤖 ' : ''}${esc(m.message)}${m.attachmentUri ? `<br><a href="${esc(m.attachmentUri)}" target="_blank" rel="noopener">📎 ${esc(m.attachmentName || 'Attachment')}</a>` : ''}<small>${time(m.timestamp > 1e12 ? m.timestamp : m.timestamp * 1000)}</small></div>`).join('') || '<div class="muted">No messages yet. Say hello 👋</div>';
+      box.innerHTML = ms.map((m) => `<div class="msg ${m.isFromTenant ? 'me' : ''}">${m.isAi ? '<small>AI assistant</small>' : ''}${esc(m.message)}${m.attachmentUri ? `<br><a href="${esc(m.attachmentUri)}" target="_blank" rel="noopener">${esc(m.attachmentName || 'Attachment')}</a>` : ''}<small>${time(m.timestamp > 1e12 ? m.timestamp : m.timestamp * 1000)}</small></div>`).join('') || '<div class="muted">No messages yet. Say hello.</div>';
       window.scrollTo(0, document.body.scrollHeight);
     };
     await load();
@@ -419,12 +440,10 @@
 
   // ---------- more / account ----------
   async function more() {
+    const item = (go, icon, label) => `<div class="card menu"><a data-go="${go}" href="#"><span class="ib">${ic(icon)}</span>${label}${ic('chev', 'chev')}</a></div>`;
     shell('/more', `<h2>More</h2>
-      <div class="card"><a data-go="/rental" href="#">🏠 My rental</a></div>
-      <div class="card"><a data-go="/payments" href="#">💳 Payment history</a></div>
-      <div class="card"><a data-go="/notifications" href="#">🔔 Notifications</a></div>
-      <div class="card"><a data-go="/account" href="#">👤 Account & settings</a></div>
-      <div class="card"><a href="${window.PWA.apkUrl}">🤖 Android app (APK)</a></div>
+      ${item('/rental', 'home', 'My rental')}${item('/payments', 'card', 'Payment history')}${item('/notifications', 'bell', 'Notifications')}${item('/account', 'user', 'Account & settings')}
+      <div class="card menu"><a href="${window.PWA.apkUrl}"><span class="ib">${ic('phone')}</span>Android app (APK)${ic('chev', 'chev')}</a></div>
       <button class="btn sec" id="lo">Sign out</button>`);
     $('#lo').onclick = () => logout();
   }
