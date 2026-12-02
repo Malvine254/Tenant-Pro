@@ -16,6 +16,8 @@ import com.tenantpro.app.data.model.MaintenanceRequestItem
 import com.tenantpro.app.data.model.NotificationItem
 import com.tenantpro.app.data.model.SupportMessageDto
 import com.tenantpro.app.data.model.SupportMessageRequest
+import com.tenantpro.app.data.model.SupportConversationDto
+import com.tenantpro.app.data.model.CreateSupportConversationRequest
 import com.tenantpro.app.data.model.UploadAttachmentResponse
 import com.tenantpro.app.utils.Resource
 import com.tenantpro.app.utils.UploadPayloadResolver
@@ -52,7 +54,8 @@ class TenantFeatureRepository @Inject constructor(
         topic: String,
         text: String,
         attachmentName: String?,
-        clientMessageId: String
+        clientMessageId: String,
+        conversationId: String? = null
     ): Boolean {
         val payload = runCatching {
             UploadPayloadResolver.fromUri(
@@ -74,7 +77,8 @@ class TenantFeatureRepository @Inject constructor(
             text = text.ifBlank { "Attachment shared" },
             propertyId = propertyId,
             attachmentName = payload.fileName,
-            clientMessageId = clientMessageId
+            clientMessageId = clientMessageId,
+            conversationId = conversationId
         )
         val queued = offlineActions.enqueue(
             OfflineActionTypes.SEND_SUPPORT_ATTACHMENT,
@@ -226,9 +230,10 @@ class TenantFeatureRepository @Inject constructor(
         text: String,
         attachmentUri: String? = null,
         attachmentName: String? = null,
-        clientMessageId: String? = null
+        clientMessageId: String? = null,
+        conversationId: String? = null
     ): Resource<List<SupportMessageDto>> = try {
-        val request = SupportMessageRequest(topic, text, propertyId, attachmentUri, attachmentName, clientMessageId)
+        val request = SupportMessageRequest(topic, text, propertyId, attachmentUri, attachmentName, clientMessageId, conversationId)
         val response = api.sendSupportMessage(request)
         if (response.isSuccessful) {
             val items = response.body().orEmpty()
@@ -242,11 +247,38 @@ class TenantFeatureRepository @Inject constructor(
             offlineActions.enqueue(
                 OfflineActionTypes.SEND_SUPPORT_MESSAGE,
                 payload = gson.toJson(
-                    SupportMessageRequest(topic, text, propertyId, attachmentUri, attachmentName, clientMessageId)
+                    SupportMessageRequest(topic, text, propertyId, attachmentUri, attachmentName, clientMessageId, conversationId)
                 ),
                 dedupeKey = clientMessageId
             )
         }
+        Resource.Error(ApiErrorMapper.fromThrowable(e))
+    }
+
+    suspend fun getSupportConversations(propertyId: String? = null): Resource<List<SupportConversationDto>> = try {
+        val response = api.getSupportConversations(propertyId)
+        if (response.isSuccessful) {
+            Resource.Success(response.body()?.data.orEmpty())
+        } else {
+            Resource.Error(ApiErrorMapper.fromResponse(response))
+        }
+    } catch (e: Exception) {
+        Resource.Error(ApiErrorMapper.fromThrowable(e))
+    }
+
+    suspend fun createSupportConversation(
+        propertyId: String,
+        topic: String,
+        subject: String? = null
+    ): Resource<SupportConversationDto> = try {
+        val response = api.createSupportConversation(CreateSupportConversationRequest(propertyId, topic, subject))
+        if (response.isSuccessful) {
+            response.body()?.let { Resource.Success(it) }
+                ?: Resource.Error("Could not start the conversation. Please try again.")
+        } else {
+            Resource.Error(ApiErrorMapper.fromResponse(response))
+        }
+    } catch (e: Exception) {
         Resource.Error(ApiErrorMapper.fromThrowable(e))
     }
 

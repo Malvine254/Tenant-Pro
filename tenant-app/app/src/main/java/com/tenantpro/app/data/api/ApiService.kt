@@ -21,6 +21,9 @@ import com.tenantpro.app.data.model.ResetPasswordRequest
 import com.tenantpro.app.data.model.ChangePasswordRequest
 import com.tenantpro.app.data.model.SupportMessageDto
 import com.tenantpro.app.data.model.SupportMessageRequest
+import com.tenantpro.app.data.model.SupportConversationDto
+import com.tenantpro.app.data.model.SupportConversationPage
+import com.tenantpro.app.data.model.CreateSupportConversationRequest
 import com.tenantpro.app.data.model.UploadAttachmentResponse
 import com.tenantpro.app.data.model.UpdateProfileRequest
 import com.tenantpro.app.data.model.UserProfile
@@ -131,6 +134,12 @@ interface ApiService {
         @Body body: com.tenantpro.app.data.model.ManualPaymentInstructionsRequest
     ): Response<com.tenantpro.app.data.model.ManualPaymentInstructions>
 
+    /** GET /payments/{paymentId}/status  — poll result of a pending STK push */
+    @GET("payments/{paymentId}/status")
+    suspend fun getPaymentStatus(
+        @Path("paymentId") paymentId: String
+    ): Response<com.tenantpro.app.data.model.PaymentStatusResponse>
+
     /** GET /payments/invoice/{invoiceId}  — payment history for one invoice */
     @GET("payments")
     suspend fun getPayments(@Query("per_page") perPage: Int = 100): Response<JsonElement>
@@ -159,6 +168,12 @@ interface ApiService {
 
     @GET("support/messages")
     suspend fun getSupportMessages(): Response<List<SupportMessageDto>>
+
+    @GET("support/conversations")
+    suspend fun getSupportConversations(@Query("property_id") propertyId: String? = null): Response<SupportConversationPage>
+
+    @POST("support/conversations")
+    suspend fun createSupportConversation(@Body body: CreateSupportConversationRequest): Response<SupportConversationDto>
 
     @POST("support/messages")
     suspend fun sendSupportMessage(@Body body: SupportMessageRequest): Response<List<SupportMessageDto>>

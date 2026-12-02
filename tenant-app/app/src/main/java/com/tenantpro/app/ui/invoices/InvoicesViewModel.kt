@@ -8,11 +8,14 @@ import com.tenantpro.app.data.repository.InvoiceRepository
 import com.tenantpro.app.utils.NetworkConnectivityObserver
 import com.tenantpro.app.utils.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -57,10 +60,32 @@ class InvoicesViewModel @Inject constructor(
         }
     }
 
+    private var autoRefreshJob: Job? = null
+
+    /** Keeps the list fresh while the screen is visible so payments and new bills appear quickly. */
+    fun startAutoRefresh() {
+        if (autoRefreshJob?.isActive == true) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                delay(AUTO_REFRESH_INTERVAL_MS)
+                loadInvoices(forceRefresh = true, silent = true)
+            }
+        }
+    }
+
+    fun stopAutoRefresh() {
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+    }
+
     fun logout(onDone: () -> Unit) {
         viewModelScope.launch {
             authRepository.logout()
             onDone()
         }
+    }
+
+    companion object {
+        private const val AUTO_REFRESH_INTERVAL_MS = 30_000L
     }
 }

@@ -599,6 +599,12 @@ class HomeFragment : Fragment() {
         } else {
             hasResumedOnce = true
         }
+        viewModel.startAutoRefresh()
+    }
+
+    override fun onPause() {
+        viewModel.stopAutoRefresh()
+        super.onPause()
     }
 
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()

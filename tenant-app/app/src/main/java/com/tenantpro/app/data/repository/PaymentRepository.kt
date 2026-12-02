@@ -10,6 +10,7 @@ import com.tenantpro.app.data.model.InitiatePaymentResponse
 import com.tenantpro.app.data.model.ManualPaymentInstructions
 import com.tenantpro.app.data.model.ManualPaymentInstructionsRequest
 import com.tenantpro.app.data.model.Payment
+import com.tenantpro.app.data.model.PaymentStatusResponse
 import com.tenantpro.app.utils.Resource
 import com.tenantpro.app.utils.NetworkConnectivityObserver
 import com.google.gson.Gson
@@ -89,6 +90,33 @@ class PaymentRepository @Inject constructor(
     } catch (e: Exception) {
         Resource.Error(ApiErrorMapper.fromThrowable(e))
         }
+    }
+
+    sealed class PaymentStatusResult {
+        data class Available(val status: PaymentStatusResponse) : PaymentStatusResult()
+        /** The server predates the status endpoint; the client cannot confirm the result. */
+        data object Unsupported : PaymentStatusResult()
+        data class Error(val message: String) : PaymentStatusResult()
+    }
+
+    /** Polls the settlement status of an initiated M-Pesa payment. */
+    suspend fun getPaymentStatus(paymentId: String): PaymentStatusResult = try {
+        val response = api.getPaymentStatus(paymentId)
+        when {
+            response.isSuccessful && response.body() != null ->
+                PaymentStatusResult.Available(response.body()!!)
+            response.code() == 404 -> PaymentStatusResult.Unsupported
+            else -> PaymentStatusResult.Error(ApiErrorMapper.fromResponse(response))
+        }
+    } catch (e: Exception) {
+        PaymentStatusResult.Error(ApiErrorMapper.fromThrowable(e))
+    }
+
+    /** Drops billing caches so invoice and payment screens refetch fresh data immediately. */
+    suspend fun clearBillingCaches(invoiceIds: List<String> = emptyList()) {
+        cache.remove(CacheKeys.INVOICES)
+        cache.remove(CacheKeys.PAYMENTS)
+        invoiceIds.forEach { cache.remove(CacheKeys.paymentsForInvoice(it)) }
     }
 
     /** Fetches payment records for a specific invoice. */

@@ -114,6 +114,12 @@ class InvoicesFragment : Fragment() {
         } else {
             hasResumedOnce = true
         }
+        viewModel.startAutoRefresh()
+    }
+
+    override fun onPause() {
+        viewModel.stopAutoRefresh()
+        super.onPause()
     }
 
     // ── Search ──────────────────────────────────────────────────────────────

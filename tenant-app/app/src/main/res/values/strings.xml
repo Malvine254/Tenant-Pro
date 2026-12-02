@@ -104,6 +104,17 @@
     <string name="query_send_message">Send Message</string>
     <string name="query_sending">Sending...</string>
     <string name="query_message_required">Message is required</string>
+    <string name="query_new_chat">New chat</string>
+    <string name="query_new_chat_title">Start a new conversation</string>
+    <string name="query_new_chat_subject_hint">Subject (optional)</string>
+    <string name="query_new_chat_start">Start chat</string>
+    <string name="query_thread_all">All messages</string>
+    <string name="query_thread_empty">No messages in this conversation yet. Send the first one below.</string>
+    <string name="mpesa_processing_title">Waiting for M-Pesa…</string>
+    <string name="mpesa_processing_message">Check your phone and enter your M-Pesa PIN to approve the payment. This page will update automatically.</string>
+    <string name="mpesa_success_title">Payment successful!</string>
+    <string name="mpesa_failed_title">Payment not completed</string>
+    <string name="mpesa_unconfirmed_title">Prompt sent</string>
 
     <!-- Account -->
     <string name="account_intro">Manage your profile and session.</string>

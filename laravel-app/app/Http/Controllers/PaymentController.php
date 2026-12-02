@@ -80,6 +80,33 @@ class PaymentController extends Controller
         return response()->json($payment->load('invoice'), 201);
     }
 
+    /**
+     * Lightweight status check the mobile app polls while an STK push is pending,
+     * so it can show a waiting screen and then a success or failure result.
+     */
+    public function status(Payment $payment)
+    {
+        $user = request()->user();
+        $payment->loadMissing('invoice');
+
+        if ($this->isTenant($user)) {
+            $isOwner = ($payment->invoice?->tenant_id === $user->id)
+                || ($payment->invoice?->user_id === $user->id)
+                || (isset($payment->metadata['user_id']) && $payment->metadata['user_id'] === $user->id);
+            abort_unless($isOwner, 403, 'Unauthorized access to this payment.');
+        } elseif ($user?->role?->name === 'LANDLORD') {
+            abort_if($payment->invoice?->unit?->property?->landlord_id !== $user->landlordAccountId(), 403);
+        }
+
+        return response()->json([
+            'paymentId' => $payment->id,
+            'status' => $payment->status,
+            'amount' => (float) $payment->amount,
+            'mpesaReceipt' => $payment->mpesa_receipt,
+            'paidAt' => $payment->paid_at?->toISOString(),
+        ]);
+    }
+
     public function receiptPdf(Payment $payment, PdfService $pdfService)
     {
         $user = request()->user();

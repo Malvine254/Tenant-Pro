@@ -101,6 +101,12 @@ class PaymentHistoryFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         viewModel.load(arguments?.getString("invoiceId").orEmpty())
+        viewModel.startAutoRefresh(arguments?.getString("invoiceId").orEmpty())
+    }
+
+    override fun onPause() {
+        viewModel.stopAutoRefresh()
+        super.onPause()
     }
 
     override fun onDestroyView() {

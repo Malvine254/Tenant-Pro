@@ -18,7 +18,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.tenantpro.app.databinding.DialogNewConversationBinding
 import com.tenantpro.app.databinding.FragmentQueriesBinding
 import com.tenantpro.app.R
 import com.tenantpro.app.utils.gone
@@ -83,6 +86,8 @@ class QueriesFragment : Fragment() {
 
         binding.btnSendMessage.setOnClickListener { submitMessage() }
 
+        binding.btnNewChat.setOnClickListener { showNewChatDialog() }
+
         // TextInputLayout hints overlap typed text in this compact composer.
         // Keep the hint on the EditText and react to real text changes instead.
         binding.btnSendMessage.isEnabled = false
@@ -145,6 +150,54 @@ class QueriesFragment : Fragment() {
         binding.layoutAttachmentPreview.gone()
         updateComposerActions()
     }
+
+    private fun showNewChatDialog() {
+        if (viewModel.selectedProperty.value == null) {
+            toast(getString(R.string.query_property_required))
+            return
+        }
+        val dialogBinding = DialogNewConversationBinding.inflate(layoutInflater)
+        val topics = viewModel.topics
+        dialogBinding.actNewChatTopic.setAdapter(
+            ArrayAdapter(requireContext(), R.layout.item_topic_dropdown, topics)
+        )
+        dialogBinding.actNewChatTopic.setText(topics.first(), false)
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.query_new_chat_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.query_new_chat_start) { _, _ ->
+                val topic = dialogBinding.actNewChatTopic.text?.toString()?.trim()
+                    .orEmpty().ifBlank { "General" }
+                val subject = dialogBinding.etNewChatSubject.text?.toString()?.trim()
+                    .orEmpty().ifBlank { topic }
+                viewModel.startNewConversation(topic, subject)
+            }
+            .show()
+    }
+
+    private fun renderThreads(threads: List<QueriesViewModel.ChatThread>, activeId: String?) {
+        val group = binding.chipGroupThreads
+        group.removeAllViews()
+        group.addView(makeThreadChip(getString(R.string.query_thread_all), null, activeId == null))
+        threads.forEach { thread ->
+            group.addView(makeThreadChip(thread.label, thread.id, thread.id == activeId))
+        }
+    }
+
+    private fun makeThreadChip(label: String, threadId: String?, checked: Boolean): Chip =
+        Chip(requireContext()).apply {
+            text = label
+            isCheckable = true
+            isChecked = checked
+            isCheckedIconVisible = false
+            chipBackgroundColor = requireContext().getColorStateList(R.color.chip_bg_selector)
+            setTextColor(requireContext().getColorStateList(R.color.chip_text_selector))
+            chipStrokeColor = requireContext().getColorStateList(R.color.chip_stroke_selector)
+            chipStrokeWidth = resources.displayMetrics.density
+            setOnClickListener { viewModel.selectThread(threadId) }
+        }
 
     private fun submitMessage() {
         val message = binding.etQueryMessage.text?.toString()?.trim().orEmpty()
@@ -256,7 +309,24 @@ class QueriesFragment : Fragment() {
                         } else {
                             getString(R.string.query_empty_for_property, property.propertyName)
                         }
+                        if (property == null) binding.scrollThreads.gone() else binding.scrollThreads.visible()
                         updateComposerActions()
+                    }
+                }
+                launch {
+                    viewModel.threads.collect { threads ->
+                        renderThreads(threads, viewModel.activeThreadId.value)
+                    }
+                }
+                launch {
+                    viewModel.activeThreadId.collect { activeId ->
+                        renderThreads(viewModel.threads.value, activeId)
+                        val property = viewModel.selectedProperty.value
+                        binding.tvEmptyChats.text = when {
+                            property == null -> getString(R.string.query_no_property_available)
+                            activeId != null -> getString(R.string.query_thread_empty)
+                            else -> getString(R.string.query_empty_for_property, property.propertyName)
+                        }
                     }
                 }
                 launch {
@@ -285,6 +355,9 @@ class QueriesFragment : Fragment() {
                     viewModel.visibleMessages.collect { messages ->
                         chatAdapter.submitList(messages)
                         if (messages.isEmpty()) {
+                            if (viewModel.activeThreadId.value != null) {
+                                binding.tvEmptyChats.text = getString(R.string.query_thread_empty)
+                            }
                             binding.tvEmptyChats.visible()
                             binding.rvChats.gone()
                         } else {

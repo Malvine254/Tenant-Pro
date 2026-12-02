@@ -61,6 +61,14 @@ class QueriesViewModel @Inject constructor(
     private val _messages = MutableStateFlow<List<QueryChatMessage>>(emptyList())
     val messages: StateFlow<List<QueryChatMessage>> = _messages.asStateFlow()
 
+    data class ChatThread(val id: String, val label: String, val topic: String)
+
+    private val _threads = MutableStateFlow<List<ChatThread>>(emptyList())
+    val threads: StateFlow<List<ChatThread>> = _threads.asStateFlow()
+
+    private val _activeThreadId = MutableStateFlow<String?>(null)
+    val activeThreadId: StateFlow<String?> = _activeThreadId.asStateFlow()
+
     private val _selectedTopic = MutableStateFlow("General")
     val selectedTopic: StateFlow<String> = _selectedTopic.asStateFlow()
 
@@ -74,9 +82,12 @@ class QueriesViewModel @Inject constructor(
         options.firstOrNull { it.propertyId == propertyId }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val visibleMessages: StateFlow<List<QueryChatMessage>> = combine(_messages, _selectedPropertyId) { messages, propertyId ->
-        if (propertyId.isNullOrBlank()) emptyList()
-        else messages.filter { it.propertyId == propertyId }
+    val visibleMessages: StateFlow<List<QueryChatMessage>> = combine(_messages, _selectedPropertyId, _activeThreadId) { messages, propertyId, threadId ->
+        when {
+            propertyId.isNullOrBlank() -> emptyList()
+            threadId.isNullOrBlank() -> messages.filter { it.propertyId == propertyId }
+            else -> messages.filter { it.propertyId == propertyId && it.conversationId == threadId }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _sending = MutableStateFlow(false)
@@ -116,6 +127,12 @@ class QueriesViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            _selectedPropertyId.collect { propertyId ->
+                loadThreads(propertyId)
+            }
+        }
+
+        viewModelScope.launch {
             connectivity.isConnected.collect { connected ->
                 if (connected) {
                     flushPendingQueue()
@@ -129,7 +146,61 @@ class QueriesViewModel @Inject constructor(
     }
 
     fun selectProperty(propertyId: String?) {
+        if (_selectedPropertyId.value != propertyId) {
+            _activeThreadId.value = null
+        }
         _selectedPropertyId.value = propertyId
+    }
+
+    fun selectThread(threadId: String?) {
+        _activeThreadId.value = threadId
+    }
+
+    fun startNewConversation(topic: String, subject: String?) {
+        val property = selectedProperty.value ?: run {
+            viewModelScope.launch { _events.emit("Select one of your active properties first") }
+            return
+        }
+        viewModelScope.launch {
+            when (val result = repository.createSupportConversation(property.propertyId, topic, subject)) {
+                is Resource.Success -> {
+                    val thread = ChatThread(
+                        id = result.data.id,
+                        label = result.data.subject?.takeIf { it.isNotBlank() } ?: topic,
+                        topic = result.data.topic.ifBlank { topic }
+                    )
+                    _threads.value = listOf(thread) + _threads.value.filter { it.id != thread.id }
+                    _activeThreadId.value = thread.id
+                    _events.emit("New conversation started. Send your first message.")
+                }
+                is Resource.Error -> _events.emit(result.message)
+                Resource.Loading -> Unit
+            }
+        }
+    }
+
+    private suspend fun loadThreads(propertyId: String?) {
+        if (propertyId.isNullOrBlank()) {
+            _threads.value = emptyList()
+            return
+        }
+        when (val result = repository.getSupportConversations(propertyId)) {
+            is Resource.Success -> {
+                val fetched = result.data
+                    .filter { it.id.isNotBlank() }
+                    .map { dto ->
+                        ChatThread(
+                            id = dto.id,
+                            label = dto.subject?.takeIf { it.isNotBlank() } ?: dto.topic,
+                            topic = dto.topic
+                        )
+                    }
+                // Keep locally created threads the server page may not include yet.
+                val local = _threads.value.filter { existing -> fetched.none { it.id == existing.id } }
+                _threads.value = fetched + local
+            }
+            else -> Unit
+        }
     }
 
     fun focusConversation(conversationId: String) {
@@ -194,12 +265,15 @@ class QueriesViewModel @Inject constructor(
 
         viewModelScope.launch {
             _sending.value = true
+            val threadId = _activeThreadId.value
+            val effectiveTopic = _threads.value.firstOrNull { it.id == threadId }?.topic ?: topic
             val clientMessageId = java.util.UUID.randomUUID().toString()
             val outbound = QueryChatMessage(
                 id = clientMessageId,
+                conversationId = threadId,
                 propertyId = property.propertyId,
                 propertyName = property.propertyName,
-                topic = topic,
+                topic = effectiveTopic,
                 message = message.ifBlank { "Attachment shared" },
                 isFromTenant = true,
                 timestamp = System.currentTimeMillis(),
@@ -225,10 +299,11 @@ class QueriesViewModel @Inject constructor(
                             uri = attachmentUri,
                             context = context,
                             propertyId = property.propertyId,
-                            topic = topic,
+                            topic = effectiveTopic,
                             text = message,
                             attachmentName = attachmentName,
-                            clientMessageId = clientMessageId
+                            clientMessageId = clientMessageId,
+                            conversationId = threadId
                         )
                         // Only fall back to the screen-bound queue when the file couldn't be stored.
                         if (!durablyQueued) queueOfflineMessage(queued)
@@ -247,7 +322,7 @@ class QueriesViewModel @Inject constructor(
             )
             replaceOptimistic(readyToSend)
 
-            when (val result = repository.sendSupportMessage(property.propertyId, topic, message, serverUri, serverName, clientMessageId)) {
+            when (val result = repository.sendSupportMessage(property.propertyId, effectiveTopic, message, serverUri, serverName, clientMessageId, threadId)) {
                 is Resource.Success -> {
                     val mapped = result.data.toChatMessages()
                     val reconciled = reconcileServerMessages(mapped)
@@ -307,6 +382,7 @@ class QueriesViewModel @Inject constructor(
             ?: return
 
         _selectedPropertyId.value = propertyId
+        _activeThreadId.value = conversationId
         pendingConversationId = null
     }
 
@@ -339,7 +415,8 @@ class QueriesViewModel @Inject constructor(
                 text = queued.message,
                 attachmentUri = serverUri,
                 attachmentName = serverName,
-                clientMessageId = queued.clientMessageId
+                clientMessageId = queued.clientMessageId,
+                conversationId = queued.conversationId
             )) {
                 is Resource.Success -> {
                     iterator.remove()

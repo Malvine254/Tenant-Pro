@@ -65,6 +65,7 @@ $tenantApiRoutes = function () {
 		Route::post('/payments/pay', [PaymentController::class, 'pay']);
 		Route::post('/payments/manual-instructions', [PaymentController::class, 'manualInstructions']);
 		Route::get('/payments/invoice/{invoice}', [PaymentController::class, 'forInvoice']);
+		Route::get('/payments/{payment}/status', [PaymentController::class, 'status']);
 		Route::get('/payments/{payment}/receipt-pdf', [PaymentController::class, 'receiptPdf']);
 		Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
 		Route::get('/users/me/trust-score', function (Request $request) {

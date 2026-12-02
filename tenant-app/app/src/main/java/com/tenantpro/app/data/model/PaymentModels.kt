@@ -14,8 +14,17 @@ data class InitiatePaymentRequest(
 
 data class InitiatePaymentResponse(
     @SerializedName("message") val message: String? = null,
+    @SerializedName("paymentId") val paymentId: String? = null,
     @SerializedName(value = "checkoutRequestID", alternate = ["checkoutRequestId", "mpesaCheckoutRequestId"]) val checkoutRequestId: String? = null,
     @SerializedName(value = "merchantRequestID", alternate = ["merchantRequestId", "mpesaRequestId"]) val merchantRequestId: String? = null
+)
+
+data class PaymentStatusResponse(
+    @SerializedName("paymentId") val paymentId: String = "",
+    @SerializedName("status") val status: String = "PENDING",
+    @SerializedName("amount") val amount: Double = 0.0,
+    @SerializedName("mpesaReceipt") val mpesaReceipt: String? = null,
+    @SerializedName("paidAt") val paidAt: String? = null
 )
 
 data class ManualPaymentInstructionsRequest(

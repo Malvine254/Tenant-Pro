@@ -3,6 +3,8 @@ package com.tenantpro.app
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.tenantpro.app.data.api.ApiService
+import com.tenantpro.app.data.local.CacheKeys
+import com.tenantpro.app.data.local.SafeResponseCache
 import com.tenantpro.app.utils.DataStoreManager
 import com.tenantpro.app.utils.DeviceNotificationHelper
 import dagger.hilt.android.AndroidEntryPoint
@@ -19,6 +21,7 @@ class TenantFirebaseMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var api: ApiService
     @Inject lateinit var dataStore: DataStoreManager
+    @Inject lateinit var cache: SafeResponseCache
 
     private val supervisorJob = SupervisorJob()
     private val serviceScope = CoroutineScope(supervisorJob + Dispatchers.IO)
@@ -37,6 +40,18 @@ class TenantFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // Drop stale billing caches so the next screen visit refetches fresh data
+        // as soon as the server reports a change (payment settled, invoice issued, etc.).
+        serviceScope.launch {
+            runCatching {
+                if (message.data.containsKey("invoice_id") || message.data.containsKey("payment_id")) {
+                    cache.remove(CacheKeys.INVOICES)
+                    cache.remove(CacheKeys.PAYMENTS)
+                }
+                cache.remove(CacheKeys.NOTIFICATIONS)
+            }
+        }
+
         // Complete notification creation before returning. Launching this in the service scope
         // allowed Android to destroy the service and cancel delivery while the app was closed.
         if (runBlocking { dataStore.notificationsEnabled.firstOrNull() } == false) return

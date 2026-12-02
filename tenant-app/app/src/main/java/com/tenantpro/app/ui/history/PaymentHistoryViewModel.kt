@@ -6,9 +6,12 @@ import com.tenantpro.app.data.model.Payment
 import com.tenantpro.app.data.repository.PaymentRepository
 import com.tenantpro.app.utils.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -40,5 +43,27 @@ class PaymentHistoryViewModel @Inject constructor(
                 Resource.Loading -> Unit
             }
         }
+    }
+
+    private var autoRefreshJob: Job? = null
+
+    /** Keeps history fresh while visible so settled M-Pesa payments appear quickly. */
+    fun startAutoRefresh(invoiceId: String) {
+        if (autoRefreshJob?.isActive == true) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                delay(AUTO_REFRESH_INTERVAL_MS)
+                load(invoiceId, forceRefresh = true, silent = true)
+            }
+        }
+    }
+
+    fun stopAutoRefresh() {
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+    }
+
+    companion object {
+        private const val AUTO_REFRESH_INTERVAL_MS = 30_000L
     }
 }

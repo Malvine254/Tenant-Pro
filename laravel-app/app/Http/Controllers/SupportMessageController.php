@@ -102,7 +102,8 @@ class SupportMessageController extends Controller
 
         $conversation->update([
             'topic' => $topic,
-            'subject' => trim(($property?->name ?: 'Property').' support'),
+            // Preserve a user-chosen subject; only backfill the default label when none exists.
+            'subject' => filled($conversation->subject) ? $conversation->subject : trim(($property?->name ?: 'Property').' support'),
             'is_open' => true,
         ]);
 

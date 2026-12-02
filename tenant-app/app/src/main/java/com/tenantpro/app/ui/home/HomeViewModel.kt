@@ -9,12 +9,15 @@ import com.tenantpro.app.utils.DataStoreManager
 import com.tenantpro.app.utils.NetworkConnectivityObserver
 import com.tenantpro.app.utils.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -100,6 +103,32 @@ class HomeViewModel @Inject constructor(
                 .filter { it }
                 .collect { loadSummary(forceRefresh = true, silent = true) }
         }
+    }
+
+    private var autoRefreshJob: Job? = null
+
+    /**
+     * Refreshes the dashboard every 30 seconds while visible so new invoices,
+     * settled payments, and tenant invitations appear without a manual refresh.
+     */
+    fun startAutoRefresh() {
+        if (autoRefreshJob?.isActive == true) return
+        autoRefreshJob = viewModelScope.launch {
+            while (isActive) {
+                delay(AUTO_REFRESH_INTERVAL_MS)
+                authRepository.claimMatchingInvitations()
+                loadSummary(forceRefresh = true, silent = true)
+            }
+        }
+    }
+
+    fun stopAutoRefresh() {
+        autoRefreshJob?.cancel()
+        autoRefreshJob = null
+    }
+
+    private companion object {
+        const val AUTO_REFRESH_INTERVAL_MS = 30_000L
     }
 
     fun loadSummary(forceRefresh: Boolean = false, silent: Boolean = false) {

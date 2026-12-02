@@ -39,7 +39,28 @@ data class SupportMessageRequest(
     @SerializedName("propertyId") val propertyId: String? = null,
     @SerializedName("attachmentUri") val attachmentUri: String? = null,
     @SerializedName("attachmentName") val attachmentName: String? = null,
-    @SerializedName("clientMessageId") val clientMessageId: String? = null
+    @SerializedName("clientMessageId") val clientMessageId: String? = null,
+    @SerializedName("conversationId") val conversationId: String? = null
+)
+
+data class SupportConversationDto(
+    @SerializedName("id") val id: String = "",
+    @SerializedName(value = "propertyId", alternate = ["property_id"]) val propertyId: String? = null,
+    @SerializedName("subject") val subject: String? = null,
+    @SerializedName("topic") val topic: String = "General",
+    @SerializedName(value = "isOpen", alternate = ["is_open"]) val isOpen: Boolean = true,
+    @SerializedName(value = "createdAt", alternate = ["created_at"]) val createdAt: String? = null,
+    @SerializedName(value = "updatedAt", alternate = ["updated_at"]) val updatedAt: String? = null
+)
+
+data class SupportConversationPage(
+    @SerializedName("data") val data: List<SupportConversationDto> = emptyList()
+)
+
+data class CreateSupportConversationRequest(
+    @SerializedName("propertyId") val propertyId: String,
+    @SerializedName("topic") val topic: String,
+    @SerializedName("subject") val subject: String? = null
 )
 
 data class UploadAttachmentResponse(
