@@ -39,8 +39,8 @@ android {
         applicationId = "com.tenantpro.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.8"
+        versionCode = 7
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
