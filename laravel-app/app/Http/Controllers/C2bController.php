@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\C2bSettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -15,7 +16,7 @@ class C2bController extends Controller
         return $this->accepted();
     }
 
-    public function confirmation(Request $request): JsonResponse
+    public function confirmation(Request $request, C2bSettlementService $settlement): JsonResponse
     {
         Log::channel('single')->info('C2B confirmation received', [
             'TransID' => $request->input('TransID'),
@@ -24,6 +25,13 @@ class C2bController extends Controller
             'MSISDN' => $request->input('MSISDN'),
             'BusinessShortCode' => $request->input('BusinessShortCode'),
         ]);
+
+        // Safaricom must always get an acceptance, even if our matching fails.
+        try {
+            $settlement->settle($request->all());
+        } catch (\Throwable $error) {
+            Log::error('C2B settlement failed', ['TransID' => $request->input('TransID'), 'error' => $error->getMessage()]);
+        }
 
         return $this->accepted();
     }
