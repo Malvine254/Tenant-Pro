@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\C2bController;
 use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
@@ -31,6 +32,8 @@ Route::get('/app/latest-version', [DownloadsController::class, 'latestVersion'])
 
 // Safaricom cannot provide the mobile API key or a user access token.
 Route::post('/payments/mpesa/callback', [PaymentController::class, 'mpesaCallback']);
+Route::post('/payments/c2b/validation', [C2bController::class, 'validation']);
+Route::post('/payments/c2b/confirmation', [C2bController::class, 'confirmation']);
 
 Route::middleware('mobile.api.key')->group(function () {
 	// Public auth routes
