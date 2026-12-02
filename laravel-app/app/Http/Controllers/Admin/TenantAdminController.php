@@ -15,9 +15,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class TenantAdminController extends Controller
 {
+    private function ensureUnitAssignable(Unit $unit, string $propertyId, User $admin): void
+    {
+        if ($unit->property_id !== $propertyId) {
+            throw ValidationException::withMessages(['unit_id' => 'The selected unit does not belong to this property.']);
+        }
+        abort_if($this->isLandlord($admin) && $unit->property?->landlord_id !== $admin->landlordAccountId(), 403);
+        if ($unit->tenant()->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['unit_id' => 'This unit already has an active tenant. Pick a vacant unit or end the current tenancy first.']);
+        }
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -81,9 +93,7 @@ class TenantAdminController extends Controller
         ]);
 
         $unit = Unit::with('property')->findOrFail($data['unit_id']);
-        abort_if($unit->property_id !== $data['property_id'], 422, 'The selected unit does not belong to this property.');
-        abort_if($this->isLandlord($admin) && $unit->property?->landlord_id !== $admin->landlordAccountId(), 403);
-        abort_if($unit->tenant()->where('is_active', true)->exists(), 422, 'This unit already has an active tenant.');
+        $this->ensureUnitAssignable($unit, $data['property_id'], $admin);
 
         $role = Role::firstOrCreate(
             ['name' => 'TENANT'],
@@ -164,9 +174,7 @@ class TenantAdminController extends Controller
             ->firstOrFail();
 
         $unit = Unit::with('property')->findOrFail($data['unit_id']);
-        abort_if($unit->property_id !== $data['property_id'], 422, 'The selected unit does not belong to this property.');
-        abort_if($this->isLandlord($admin) && $unit->property?->landlord_id !== $admin->landlordAccountId(), 403);
-        abort_if($unit->tenant()->where('is_active', true)->exists(), 422, 'This unit already has an active tenant.');
+        $this->ensureUnitAssignable($unit, $data['property_id'], $admin);
 
         $tenant = DB::transaction(function () use ($tenantUser, $unit, $data) {
             $existingTenancy = Tenant::where('user_id', $tenantUser->id)
@@ -174,7 +182,7 @@ class TenantAdminController extends Controller
                 ->first();
 
             if ($existingTenancy?->is_active) {
-                abort(422, 'This tenant already has an active assignment for the selected unit.');
+                throw ValidationException::withMessages(['user_id' => 'This tenant already has an active assignment for the selected unit.']);
             }
 
             $tenant = Tenant::updateOrCreate(

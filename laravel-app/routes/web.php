@@ -57,6 +57,10 @@ Route::get('/download/apk', [DownloadsController::class, 'publicDownloadApk'])
 Route::get('/download/latest-version', [DownloadsController::class, 'latestVersion'])
     ->name('downloads.apk.latest-version');
 
+// Tenant PWA (installable web app for iOS and browsers). Talks to /api/web/*.
+Route::view('/app', 'pwa.app')->name('pwa.app');
+Route::view('/app/{path}', 'pwa.app')->where('path', '.*');
+
 // Public tenant marketplace. This remains separate from the corporate site and
 // the authenticated operations console under /admin.
 Route::get('/', [MarketplaceController::class, 'home'])->name('marketplace.home');

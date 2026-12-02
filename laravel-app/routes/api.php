@@ -35,7 +35,8 @@ Route::post('/payments/mpesa/callback', [PaymentController::class, 'mpesaCallbac
 Route::post('/payments/c2b/validation', [C2bController::class, 'validation']);
 Route::post('/payments/c2b/confirmation', [C2bController::class, 'confirmation']);
 
-Route::middleware('mobile.api.key')->group(function () {
+// Shared by the native app (mobile key) and the PWA (/api/web, no embedded secret).
+$tenantApiRoutes = function () {
 	// Public auth routes
 	Route::post('/auth/register', [AuthController::class, 'register']);
 	Route::post('/auth/login', [AuthController::class, 'login']);
@@ -107,4 +108,7 @@ Route::middleware('mobile.api.key')->group(function () {
 		Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead']);
 		Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy']);
 	});
-});
+};
+
+Route::middleware('mobile.api.key')->group($tenantApiRoutes);
+Route::prefix('web')->name('web.')->middleware('throttle:120,1')->group($tenantApiRoutes);
