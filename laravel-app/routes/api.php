@@ -9,6 +9,7 @@ use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SupportConversationController;
 use App\Http\Controllers\SupportMessageController;
 use App\Http\Controllers\TenantController;
@@ -55,6 +56,9 @@ $tenantApiRoutes = function () {
 		Route::post('/users/me/password', [AuthController::class, 'changePassword']);
 		Route::post('/users/me/profile-image', [AuthController::class, 'uploadProfileImage']);
 		Route::post('/users/device-token', [AuthController::class, 'saveDeviceToken']);
+		Route::get('/push/key', [PushSubscriptionController::class, 'key']);
+		Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe']);
+		Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
 		Route::post('/auth/logout', [AuthController::class, 'logout']);
 		Route::post('/invitations/accept', [InvitationController::class, 'accept']);
 		Route::post('/invitations/claim', [InvitationController::class, 'claim']);

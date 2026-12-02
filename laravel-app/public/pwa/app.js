@@ -298,7 +298,7 @@
     const ps = list(await api('GET', '/payments?per_page=100'));
     shell('/more', `<h2>Payment history</h2>${ps.length ? ps.map((p) => `<div class="card"><div class="row"><b>${money(p.amount)}</b><span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>
       <div class="muted">${date(pick(p, 'paidAt', 'paid_at', 'createdAt', 'created_at'))}${p.invoice ? ' · ' + esc(invTitle(p.invoice)) : ''}</div>
-      ${String(p.status).toUpperCase() === 'SUCCESS' || String(p.status).toUpperCase() === 'COMPLETED' ? `<a href="#" class="rc" data-id="${esc(p.id)}">Receipt PDF</a>` : ''}</div>`).join('') : '<div class="card muted">No payments yet.</div>'}`);
+      ${['SUCCESS', 'SUCCESSFUL', 'COMPLETED'].includes(String(p.status).toUpperCase()) ? `<a href="#" class="rc" data-id="${esc(p.id)}">Receipt PDF</a>` : ''}</div>`).join('') : '<div class="card muted">No payments yet.</div>'}`);
     document.querySelectorAll('.rc').forEach((a) => { a.onclick = (e) => { e.preventDefault(); openPdf('/payments/' + a.dataset.id + '/receipt-pdf'); }; });
   }
 
@@ -351,14 +351,32 @@
     document.querySelectorAll('[data-id]').forEach((el) => { el.onclick = () => { api('PATCH', '/notifications/' + el.dataset.id + '/read').catch(() => {}); el.classList.remove('unread'); }; });
     const all = $('#all'); if (all) all.onclick = async () => { try { await api('POST', '/notifications/mark-all-read'); render(); } catch (e) { toast(e.message); } };
     $('#push').onclick = enablePush;
+    if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => { if (s && $('#push')) $('#push').textContent = 'Turn off'; }).catch(() => {});
   }
 
   async function enablePush() {
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       return toast('Push needs this app installed to the home screen (iOS 16.4+) or a supported browser.');
     }
-    const perm = await Notification.requestPermission();
-    toast(perm === 'granted' ? 'Notifications allowed on this device' : 'Notifications were not allowed');
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) {
+        await api('POST', '/push/unsubscribe', { endpoint: existing.endpoint }).catch(() => {});
+        await existing.unsubscribe();
+        $('#push').textContent = 'Enable';
+        return toast('Notifications turned off on this device');
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return toast('Notifications were not allowed');
+      const k = await api('GET', '/push/key');
+      const raw = atob((k.publicKey || k.key).replace(/-/g, '+').replace(/_/g, '/'));
+      const key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      await api('POST', '/push/subscribe', sub.toJSON());
+      $('#push').textContent = 'Turn off';
+      toast('Notifications enabled on this device');
+    } catch (e) { toast(e.message || 'Could not enable notifications'); }
   }
 
   // ---------- support chat ----------

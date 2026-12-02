@@ -133,6 +133,11 @@ class TenantAppNotificationService
 
         $settings = is_array($user->app_settings) ? $user->app_settings : [];
         $pushEnabled = (bool) ($settings['notificationsEnabled'] ?? true);
+        if ($pushEnabled) {
+            // Web push for PWA installs (iOS and browsers); independent of the FCM token.
+            app(WebPushService::class)->sendToUser($user, $title, $body, '/app/notifications');
+        }
+
         if ($pushEnabled && $user->fcm_token) {
             $highPriority = $this->isHighPriority($type, $title, $body);
             $sent = app(FirebasePushService::class)->send($user->fcm_token, $title, $body, [
