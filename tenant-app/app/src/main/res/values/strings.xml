@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_pay_all_scope">Pay All may include outstanding bills from other months.</string>
-    <string name="home_cached_data">Showing saved data; it may be out of date.</string>
     <string name="home_offline_data">Offline — showing cached data when available.</string>
     <string name="home_load_error">Could not load bills: %1$s. Tap here to retry.</string>
     <string name="home_bills_updated">Bills updated: %1$s</string>

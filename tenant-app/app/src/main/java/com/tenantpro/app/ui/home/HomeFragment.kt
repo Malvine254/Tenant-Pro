@@ -95,10 +95,9 @@ class HomeFragment : Fragment() {
                         }
                         is Resource.Success -> {
                             binding.progressBar.gone()
-                            if (state.fromCache) {
-                                binding.tvOfflineBanner.text = getString(R.string.home_cached_data)
-                                binding.tvOfflineBanner.visible()
-                            } else if (!viewModel.isOffline.value) {
+                            // Cached data is shown silently while the ViewModel refreshes in
+                            // the background; only a real offline state is surfaced.
+                            if (!viewModel.isOffline.value) {
                                 binding.tvOfflineBanner.gone()
                             }
                             val s = state.data
@@ -500,7 +499,7 @@ class HomeFragment : Fragment() {
                     } else if (offline) {
                         binding.tvOfflineBanner.text = getString(R.string.home_offline_data)
                         binding.tvOfflineBanner.visible()
-                    } else if (summary is Resource.Success && !summary.fromCache) {
+                    } else {
                         binding.tvOfflineBanner.gone()
                     }
                 }
