@@ -1,4 +1,4 @@
-(function () {
+﻿(function () {
   'use strict';
   const API = window.PWA.api;
   const BASE = window.PWA.base;
@@ -274,28 +274,60 @@
   });
   const profilesOf = (u) => (u.tenantProfiles && u.tenantProfiles.length ? u.tenantProfiles : (u.tenantProfile ? [u.tenantProfile] : []));
 
+  function trendCard(t) {
+    const W = 320, H = 150, L = 34, R = 10, T = 10, B = 24, max = Math.max(1, ...t.map((x) => Math.max(x.b, x.p)));
+    const x = (i) => L + (i * (W - L - R)) / (t.length - 1), y = (v) => T + (H - T - B) * (1 - v / max);
+    const fmt = (v) => (v >= 1000 ? Math.round(v / 1000) + 'K' : Math.round(v));
+    const path = (k) => t.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[k]).toFixed(1)).join(' ');
+    const area = (k) => path(k) + ` L${x(t.length - 1)} ${H - B} L${x(0)} ${H - B}Z`;
+    const grid = [0, .5, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="#dde3ee"/><text x="${L - 4}" y="${y(max * f) + 3}" text-anchor="end">${fmt(max * f)}</text>`).join('');
+    return `<div class="card trend"><div class="row"><div><b>6-Month Trend</b><div class="muted">Billed vs Paid</div></div></div>
+      <svg viewBox="0 0 ${W} ${H}" class="chart">${grid}
+        <path d="${area('b')}" fill="#1f2edb" opacity=".1"/><path d="${area('p')}" fill="#16a34a" opacity=".1"/>
+        <path d="${path('b')}" fill="none" stroke="#1f2edb" stroke-width="2.5"/><path d="${path('p')}" fill="none" stroke="#16a34a" stroke-width="2.5"/>
+        ${t.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.b)}" r="3.5" fill="#1f2edb"/><circle cx="${x(i)}" cy="${y(p.p)}" r="3.5" fill="#16a34a"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.l}</text>`).join('')}</svg>
+      <div class="legend"><span><i style="background:#1f2edb"></i>Billed</span><span><i style="background:#16a34a"></i>Paid</span></div></div>`;
+  }
+
   async function home() {
     const [inv, notes] = await Promise.all([loadInvoices(true), api('GET', '/notifications').then(list).catch(() => [])]);
-    const due = inv.filter((i) => balance(i) > 0 && st(i) !== 'PAID');
+    const now = new Date(), ty = now.getFullYear(), tm = now.getMonth() + 1;
+    const ym = (i) => {
+      const py = Number(pick(i, 'periodYear', 'period_year')), pm = Number(pick(i, 'periodMonth', 'period_month'));
+      if (py && pm) return [py, pm];
+      const d = new Date(pick(i, 'dueDate', 'due_date')); return isNaN(d) ? [0, 0] : [d.getFullYear(), d.getMonth() + 1];
+    };
+    const live = inv.filter((i) => st(i) !== 'CANCELLED');
+    const month = live.filter((i) => { const [y, m] = ym(i); return y === ty && m === tm; });
+    const due = month.filter((i) => balance(i) > 0);
     const total = due.reduce((s, i) => s + balance(i), 0);
+    const payNow = live.filter((i) => balance(i) > 0 && (ym(i)[0] * 12 + ym(i)[1]) <= ty * 12 + tm);
+    const tot = (i) => Number(pick(i, 'totalAmount', 'total_amount', 'amount') || 0), paidOf = (i) => Number(pick(i, 'paidAmount', 'paid_amount') || 0);
+    const trend = [5, 4, 3, 2, 1, 0].map((o) => { const d = new Date(ty, tm - 1 - o, 1), y = d.getFullYear(), m = d.getMonth() + 1; const sl = live.filter((i) => ym(i)[0] === y && ym(i)[1] === m); return { l: d.toLocaleDateString('en-US', { month: 'short' }), b: sl.reduce((a, i) => a + tot(i), 0), p: sl.reduce((a, i) => a + paidOf(i), 0) }; });
+    const recent = live.slice().sort((a, b) => (ym(b)[0] * 12 + ym(b)[1]) - (ym(a)[0] * 12 + ym(a)[1])).slice(0, 3);
     const unread = notes.filter((n) => !pick(n, 'isRead', 'is_read')).length;
     const name = S.user.firstName || S.user.fullName || 'there';
     const profiles = profilesOf(S.user).filter((t) => t.isActive !== false);
     const first = profiles[0] && profiles[0].unit || {};
     const sub = [first.property && first.property.name, pick(first, 'unitName', 'unitNumber', 'unit_number')].filter(Boolean).join(' · ');
-    const s = stats(inv);
+    const s = stats(month);
+    const paidTotal = live.reduce((a, i) => a + paidOf(i), 0);
     const hero = `<div class="hello"><div><div class="hi">Hi, ${esc(name)}</div><div class="hs">${esc(sub)}</div></div>
       <a data-go="/notifications" class="mchip">${new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' })}${unread ? `<sup>${unread}</sup>` : ''}</a></div>`;
-    shell('/', `<div class="card due"><div class="row"><div><div class="eyebrow">TOTAL DUE</div><div class="big">${money(total)}</div>
-        <div class="muted">${due.length ? due.length + ' unpaid bill' + (due.length === 1 ? '' : 's') : 'All bills paid'}</div></div>
-        <a data-go="/invoices" class="btn pay ${due.length ? '' : 'off'}">Pay Now</a></div>
-      <div class="stats"><div><b class="red">${s.overdue + s.pending}</b><span>Outstanding</span></div><div><b class="amber">${s.pending}</b><span>Pending</span></div><div><b class="red">${s.overdue}</b><span>Overdue</span></div><div><b class="green">${s.paid}</b><span>Paid</span></div></div></div>
+    shell('/', `<div class="card due"><div class="row"><div><div class="eyebrow">TOTAL DUE THIS MONTH</div><div class="big">${money(total)}</div>
+        <div class="muted">${!month.length ? 'No bill issued yet' : due.length ? due.length + (due.length === 1 ? ' bill due' : ' bills due') : 'All bills paid'}</div></div>
+        <a data-go="/invoices" class="btn pay ${payNow.length ? '' : 'off'}">${payNow.length > 1 ? 'Pay All' : 'Pay Now'}</a></div>
+      <div class="stats"><div><b class="red">${Math.round(total).toLocaleString('en-US')}</b><span>Outstanding</span></div><div><b class="amber">${s.pending}</b><span>Pending</span></div><div><b class="red">${s.overdue}</b><span>Overdue</span></div><div><b class="green">${Math.round(paidTotal).toLocaleString('en-US')}</b><span>Paid</span></div></div></div>
       <div class="card"><div class="row"><b>My units</b><span class="pill ok">${profiles.length} active rental${profiles.length === 1 ? '' : 's'}</span></div>
         ${profiles.map((t) => { const u = t.unit || {}; const pr = u.property || {}; return `<a data-go="/rental" class="unit"><span class="ib">${ic('home')}</span><div><b>${esc(pick(u, 'unitName', 'unitNumber', 'unit_number') || '')}</b><div class="muted">${esc(pr.name || '')}</div>
           <div class="muted" style="margin-top:6px">${esc([pr.city, pick(pr, 'addressLine', 'address_line')].filter(Boolean).join(', '))}</div><b>${money(pick(u, 'rentAmount', 'rent_amount'))} / month</b></div></a>`; }).join('') || '<div class="muted" style="margin-top:8px">No active rental yet.</div>'}</div>
-      <div class="row sec"><h2>Bill Summary</h2><a data-go="/invoices" class="link">View all</a></div>
+      <div class="row sec"><h2>This Month's Bill Summary</h2><a data-go="/invoices" class="link">View all</a></div>
       ${due.length ? due.slice(0, 4).map((i) => `<div class="card row"><div><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))} · due ${date(pick(i, 'dueDate', 'due_date'))}</div></div><b>${money(balance(i))}</b></div>`).join('')
         : `<div class="clear">${ic('dots', 'big')}<b>All clear this month!</b><span>No outstanding bills for this month.</span></div>`}
+      ${profiles[0] ? `<div class="card prop"><span class="ib dk">${ic('home')}</span><div class="grow"><b>${esc((first.property && first.property.name) || 'Property')}</b><div class="muted">${esc(pick(first, 'unitName', 'unitNumber', 'unit_number') || '')}</div></div><div class="rt"><b>${money(pick(first, 'rentAmount', 'rent_amount'))}</b><span class="muted">/ month</span></div></div>` : ''}
+      ${trendCard(trend)}
+      <div class="row sec"><h2>Recent Invoices</h2><a data-go="/invoices" class="link">View all</a></div>
+      ${recent.map((i) => `<a data-go="/invoices" class="card row"><div><b>${esc(invTitle(i))}</b><div class="muted">${esc(unitLine(i))}</div></div><div class="ra"><b>${money(tot(i))}</b><span class="kind ${balance(i) > 0 ? (st(i) === 'OVERDUE' ? 'Overdue' : 'Pending') : 'Paid'}">${balance(i) > 0 ? (st(i) === 'OVERDUE' ? 'Overdue' : 'Pending') : 'Paid'}</span></div></a>`).join('') || '<div class="card muted">No recent invoices. Your latest bills will show up here.</div>'}
       ${installHint()}`, { hero });
   }
 
