@@ -101,3 +101,23 @@ zero days before renewal.
 - Android app can keep using API endpoints under `/api/*`.
 - If Sanctum migration is missing, ensure `personal_access_tokens` table exists.
 - Keep `APP_DEBUG=false` in production.
+
+## 8. Android API and APK verification pages
+
+Native apps cannot complete a browser JavaScript verification challenge. If the
+hosting security layer returns an HTML verification page (even with HTTP 200)
+for `/api/*` or `/download/apk`, configure that layer to let these endpoints
+reach Laravel without a browser challenge. Keep Laravel authentication,
+authorization, rate limits, and other applicable protections enabled. Contact
+the hosting/security provider if the responsible setting is not available.
+
+Verify from a network outside the server:
+
+```bash
+curl -i https://app.starmaxltd.com/api/app/latest-version
+curl -I https://app.starmaxltd.com/download/apk
+```
+
+The first response must be JSON, and the second must identify an Android APK,
+not `text/html`. A browser verification page must be fixed on the server for
+already-installed older app versions; changing the new APK cannot repair them.

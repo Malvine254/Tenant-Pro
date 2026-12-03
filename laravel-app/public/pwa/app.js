@@ -177,6 +177,7 @@
       <form id="f"></form><div class="err" id="e"></div>
       <p style="text-align:center;margin-top:12px"><a data-go="/forgot" href="#">Forgot password?</a></p>
       <p style="text-align:center;margin-top:8px">New here? <a data-go="/register" href="#">Create account</a></p>
+      <a class="btn sec" href="${esc(window.PWA.apkUrl)}">Download Android app (APK)</a>
       ${installHint()}</div>`;
     const form = $('#f');
     const mode = (m) => {

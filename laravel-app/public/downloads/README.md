@@ -19,22 +19,26 @@ cd tenant-app
 ```
 
 `assembleDebug` automatically copies the build output to
-`laravel-app/public/downloads/app-debug.apk`. The file is tracked by Git, so
-run `git status` after every build and commit the updated APK with the source changes.
+`laravel-app/public/downloads/app-debug.apk`. This is a fallback download only
+when no database-managed release is current; it does not advertise an update.
+The file is tracked by Git, so inspect it before committing. Debug builds may
+contain a mobile API key from `local.properties`; do not commit credentials.
 
-Then commit and push to GitHub:
-```bash
-git add laravel-app/public/downloads/app-debug.apk
-git commit -m "Update Android APK"
-git push
-```
+To offer an in-app update, upload the APK in the super-admin Downloads page
+using its actual version name and code, mark it current, and verify the public
+update endpoint. The version code must exceed the installed version, and the
+APK must use the same signing certificate as the installed app. Debug APKs use
+the local machine's debug key, so another machine's build may not upgrade an
+existing installation.
 
 ## Why is the APK here?
 
 The Android `build/` folder is ignored by Git (`.gitignore`), so we store the APK in this version-controlled folder instead. This ensures:
-- The APK is deployed to production via Git
-- Users can download it from the admin panel without login
-- The file persists across deployments
+- The fallback APK can be deployed alongside the application.
+- `/download/apk` serves the current managed release when one exists, otherwise
+  it serves this fallback file.
+- Visitors can also open `/app` and select **Download Android app (APK)** without
+  signing in. The tenant web app remains available on the same page.
 
 ## File Size
 

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import com.tenantpro.app.BuildConfig
@@ -21,9 +22,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.zip.ZipException
+import java.util.zip.ZipFile
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,17 +51,7 @@ class AppUpdateManager @Inject constructor(
      */
     suspend fun checkForUpdates(): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val response = apiService.getLatestVersion()
-            if (response.isSuccessful) {
-                val body = response.body()
-                if (body != null && body.available && isUpdateAvailable(body)) {
-                    body
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
+            availableUpdate(apiService.getLatestVersion(), BuildConfig.VERSION_CODE)
         }
     }
 
@@ -101,7 +96,8 @@ class AppUpdateManager @Inject constructor(
                     }
                     onComplete?.invoke(false)
                 }
-            }.onFailure {
+            }.onFailure { error ->
+                Log.w("AppUpdateManager", "Unable to check for updates", error)
                 if (!isAutomatic && !activity.isFinishing) {
                     activity.toast(activity.getString(R.string.app_update_check_error))
                 }
@@ -176,51 +172,52 @@ class AppUpdateManager @Inject constructor(
             .header("Accept", "application/vnd.android.package-archive, */*")
             .build()
 
-        val response = okHttpClient.newCall(request).execute()
-        if (!response.isSuccessful) {
-            throw IOException("Download failed with HTTP ${response.code}: ${response.message}")
-        }
-
-        val body = response.body ?: throw IOException("Empty response body from download server")
-        val expectedLength = if (updateInfo.fileSize > 0L) updateInfo.fileSize else body.contentLength()
-
-        val updatesDir = File(context.cacheDir, "updates").apply {
-            if (!exists()) mkdirs()
-        }
-
-        // Clean any older leftover apk builds
-        updatesDir.listFiles()?.forEach { file ->
-            if (file.extension.equals("apk", ignoreCase = true)) {
-                file.delete()
+        okHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Download failed with HTTP ${response.code}: ${response.message}")
             }
-        }
 
-        val targetFile = File(updatesDir, "starmax-update-v${updateInfo.versionCode}.apk")
-        var downloadedBytes = 0L
+            val body = response.body ?: throw IOException("Empty response body from download server")
+            val expectedLength = if (updateInfo.fileSize > 0L) updateInfo.fileSize else body.contentLength()
 
-        body.byteStream().use { inputStream ->
-            FileOutputStream(targetFile).use { outputStream ->
-                val buffer = ByteArray(16 * 1024)
-                var bytesRead: Int
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    outputStream.write(buffer, 0, bytesRead)
-                    downloadedBytes += bytesRead
-                    val percent = if (expectedLength > 0L) {
-                        ((downloadedBytes * 100L) / expectedLength).toInt().coerceIn(0, 100)
-                    } else {
-                        0
-                    }
-                    onProgress(percent, downloadedBytes, expectedLength)
+            val updatesDir = File(context.cacheDir, "updates").apply {
+                if (!exists()) mkdirs()
+            }
+
+            // Clean any older leftover apk builds
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.extension.equals("apk", ignoreCase = true)) {
+                    file.delete()
                 }
-                outputStream.flush()
             }
-        }
 
-        if (!targetFile.exists() || targetFile.length() <= 0L) {
-            throw IOException("Downloaded APK file is empty or missing")
-        }
+            val targetFile = File(updatesDir, "starmax-update-v${updateInfo.versionCode}.apk")
+            var downloadedBytes = 0L
 
-        targetFile
+            try {
+                body.byteStream().use { inputStream ->
+                    FileOutputStream(targetFile).use { outputStream ->
+                        val buffer = ByteArray(16 * 1024)
+                        var bytesRead: Int
+                        while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                            outputStream.write(buffer, 0, bytesRead)
+                            downloadedBytes += bytesRead
+                            val percent = if (expectedLength > 0L) {
+                                ((downloadedBytes * 100L) / expectedLength).toInt().coerceIn(0, 100)
+                            } else {
+                                0
+                            }
+                            onProgress(percent, downloadedBytes, expectedLength)
+                        }
+                    }
+                }
+                validateDownloadedApk(targetFile)
+            } catch (e: IOException) {
+                targetFile.delete()
+                throw e
+            }
+            targetFile
+        }
     }
 
     /**
@@ -299,5 +296,26 @@ class AppUpdateManager @Inject constructor(
         } catch (e: Exception) {
             context.toast(context.getString(R.string.app_update_open_failed))
         }
+    }
+}
+
+internal fun availableUpdate(response: Response<AppUpdateInfo>, currentVersionCode: Int): AppUpdateInfo? {
+    if (!response.isSuccessful) throw HttpException(response)
+    val update = response.body() ?: throw IllegalStateException("Update server returned an empty response")
+    if (update.available && (update.versionCode <= 0 || update.downloadUrl.isNullOrBlank())) {
+        throw IllegalStateException("Update server returned invalid release information")
+    }
+    return update.takeIf { it.isNewerThan(currentVersionCode) }
+}
+
+internal fun validateDownloadedApk(file: File) {
+    try {
+        ZipFile(file).use { archive ->
+            if (archive.getEntry("AndroidManifest.xml") == null) {
+                throw IOException("Downloaded file is not an Android app. Please contact support.")
+            }
+        }
+    } catch (e: ZipException) {
+        throw IOException("Downloaded file is not an Android app. Please contact support.", e)
     }
 }

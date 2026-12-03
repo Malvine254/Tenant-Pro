@@ -1,5 +1,6 @@
 package com.tenantpro.app.data.api
 
+import com.google.gson.JsonParseException
 import org.json.JSONArray
 import org.json.JSONObject
 import retrofit2.Response
@@ -26,6 +27,8 @@ object ApiErrorMapper {
     }
 
     fun fromThrowable(error: Throwable): String = when (error) {
+        is UnexpectedApiResponseException -> error.message ?: "The server returned an unexpected response. Please contact support."
+        is JsonParseException -> "The server returned an invalid response. Please contact support."
         is UnknownHostException -> "Cannot reach the server. Check internet or local backend host settings."
         is SocketTimeoutException -> "Server timeout. Ensure your backend is running and reachable from the app."
         is IOException -> "Cannot connect to the server. Check internet or local backend availability."

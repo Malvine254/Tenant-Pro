@@ -14,6 +14,10 @@ import java.lang.reflect.Type
 import javax.inject.Inject
 import javax.inject.Singleton
 
+class UnexpectedApiResponseException : IllegalStateException(
+    "The server returned a web page instead of API data. Please contact support."
+)
+
 /**
  * Accepts both legacy direct payloads and the backend envelope:
  * { success: true, message: "...", data: ... }.
@@ -32,6 +36,13 @@ class ApiResponseConverterFactory @Inject constructor(
         val delegate = delegateFactory.responseBodyConverter(type, annotations, retrofit)
         return Converter<ResponseBody, Any> { body ->
             val raw = body.string()
+            val trimmed = raw.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            if (trimmed.startsWith("<!doctype html", ignoreCase = true) ||
+                trimmed.startsWith("<html", ignoreCase = true) ||
+                (body.contentType()?.subtype.equals("html", ignoreCase = true) && trimmed.startsWith("<"))
+            ) {
+                throw UnexpectedApiResponseException()
+            }
             val normalized = normalizeEnvelope(raw, type)
             val normalizedBody = normalized.toResponseBody(body.contentType())
             @Suppress("UNCHECKED_CAST")

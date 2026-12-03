@@ -15,9 +15,9 @@
     <link rel="stylesheet" href="{{ asset('pwa/app.css') }}?v=10">
 </head>
 <body>
-    <div id="app"><div class="splash"><img src="{{ asset('pwa/icon-192.png') }}" alt="Starmax"><p>Loading…</p></div></div>
+    <div id="app"><div class="splash"><img src="{{ asset('pwa/icon-192.png') }}" alt="Starmax"><p>Loading…</p><a href="{{ route('downloads.apk.public') }}">Download Android app (APK)</a></div></div>
     <div id="toast" class="toast" hidden></div>
     <script>window.PWA = { api: @json(url('/api/web')), base: @json(url('/app')), apkUrl: @json(url('/download/apk')) };</script>
-    <script src="{{ asset('pwa/app.js') }}?v=10"></script>
+    <script src="{{ asset('pwa/app.js') }}?v=11"></script>
 </body>
 </html>
