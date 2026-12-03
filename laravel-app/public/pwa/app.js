@@ -116,7 +116,7 @@
     const back = o.back || BACK[p];
     const left = back ? `<a data-go="${back}" class="hb" aria-label="Back">${ic('back')}</a>` : '';
     const bar = `<div class="bar">${left}<span>${esc(o.title || HEAD[p] || 'Starmax')}</span></div>`;
-    $app.innerHTML = `<div class="topbar appbar">${bar}</div>${o.hero ? `<header class="appbar tall herob">${o.hero}</header>` : ''}<div class="page${o.hero ? ' lift' : ''}">${html}</div><nav class="tabs">${tabs}</nav>`;
+    $app.innerHTML = `<div class="stick appbar">${bar}</div>${o.hero ? `<header class="appbar tall herob">${o.hero}</header>` : ''}<div class="page${o.hero ? ' lift' : ''}">${html}</div><nav class="tabs">${tabs}</nav>`;
   }
 
   let renderToken = 0;
