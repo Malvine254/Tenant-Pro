@@ -11,12 +11,16 @@ use App\Models\SupportMessage;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class TenantEmailService
 {
+    /** @var array<int, array<int, Invoice>> Stack of invoice buffers for batched billing emails. */
+    private array $invoiceFrames = [];
+
     public function sendSubscriptionLocked(User $landlord, ?Carbon $dueDate): bool
     {
         return $this->send($landlord, [
@@ -98,71 +102,83 @@ class TenantEmailService
         ]);
     }
 
-    public function sendRentDueReminder(Invoice $invoice, int $daysUntilDue): bool
+    /**
+     * One reminder per tenant covering every outstanding bill, instead of one
+     * email per rent/water/garbage invoice.
+     *
+     * @param  array<int, array{invoice: Invoice, daysUntilDue: int}>  $triggered
+     * @param  iterable<Invoice>  $openInvoices
+     */
+    public function sendBillingReminder(User $tenant, array $triggered, iterable $openInvoices): bool
     {
-        $invoice->loadMissing(['tenant', 'unit.property']);
+        if ($triggered === []) {
+            return false;
+        }
 
-        return $this->send($invoice->tenant, [
-            'subjectLine' => $daysUntilDue === 0 ? 'Rent due today' : 'Upcoming rent due reminder',
-            'preheader' => $daysUntilDue === 0
-                ? 'Your rent payment is due today.'
-                : 'Your rent payment due date is approaching.',
-            'title' => $daysUntilDue === 0 ? 'Rent due today' : 'Upcoming rent reminder',
+        $today = now()->startOfDay();
+        $invoices = collect($openInvoices)
+            ->merge(array_column($triggered, 'invoice'))
+            ->filter(fn ($invoice) => $invoice instanceof Invoice && $invoice->balance_amount > 0)
+            ->unique('id')
+            ->sortBy(fn (Invoice $invoice) => $invoice->due_date?->timestamp ?? PHP_INT_MAX)
+            ->values();
+        $invoices->each(fn (Invoice $invoice) => $invoice->loadMissing(['tenant', 'unit.property']));
+
+        $days = array_column($triggered, 'daysUntilDue');
+        $maxOverdue = max(0, -min($days));
+        $nearestDue = collect($days)->filter(fn (int $value) => $value >= 0)->min();
+        $total = $this->formatKes($invoices->sum(fn (Invoice $invoice) => $invoice->balance_amount));
+        $billCount = $invoices->count().' bill'.($invoices->count() === 1 ? '' : 's');
+
+        if ($maxOverdue > 0) {
+            $title = 'Payment overdue';
+            $message = 'Some of your bills are overdue by up to '.$maxOverdue.' day'.($maxOverdue === 1 ? '' : 's').'. Please clear the balance to keep your account in good standing.';
+            $eyebrow = 'Overdue reminder';
+        } elseif ($nearestDue === 0) {
+            $title = 'Bills due today';
+            $message = 'Your bills are due today. Everything outstanding is listed below so you can pay it in one go.';
+            $eyebrow = 'Payment reminder';
+        } else {
+            $title = 'Bills due in '.$nearestDue.' day'.($nearestDue === 1 ? '' : 's');
+            $message = 'This is a friendly reminder that your next bills are due in '.$nearestDue.' day'.($nearestDue === 1 ? '' : 's').'. Everything outstanding is listed below.';
+            $eyebrow = 'Payment reminder';
+        }
+
+        $document = $this->statementDocument($tenant, $invoices, 'balance', function (Invoice $invoice) use ($today) {
+            if (! $invoice->due_date) {
+                return null;
+            }
+            $daysUntilDue = (int) $today->diffInDays($invoice->due_date->copy()->startOfDay(), false);
+
+            return match (true) {
+                $daysUntilDue < 0 => 'overdue '.abs($daysUntilDue).' day'.(abs($daysUntilDue) === 1 ? '' : 's'),
+                $daysUntilDue === 0 => 'due today',
+                default => 'due '.$invoice->due_date->format('d M'),
+            };
+        });
+
+        return $this->sendBillingThread($tenant, [
+            'preheader' => $title.' · '.$billCount.' · '.$total.' outstanding.',
+            'title' => $title,
             'introLines' => [
-                'Hi '.$this->firstName($invoice->tenant).',',
-                $daysUntilDue === 0
-                    ? 'This is a reminder that your rent payment is due today.'
-                    : 'This is a reminder that your rent payment is due in '.$daysUntilDue.' day'.($daysUntilDue === 1 ? '' : 's').'.',
+                'Hi '.$this->firstName($tenant).',',
+                $message,
             ],
-            'details' => [
-                'Property' => $invoice->unit?->property?->name ?? 'Not specified',
-                'Unit' => $invoice->unit?->unit_number ?? 'Not specified',
-                'Due date' => $invoice->due_date ? date('d M Y', strtotime((string) $invoice->due_date)) : 'Not specified',
-                'Amount due' => $invoice->balance_amount_formatted,
-                'Billing period' => $this->invoicePeriod($invoice),
-            ],
-            'actionLabel' => 'Open Starmax Tenant Services app',
+            'actionLabel' => 'Pay in the Starmax app',
             'actionUrl' => $this->tenantAppUrl(),
-            'footerText' => 'This is a periodic reminder. You will not receive duplicate reminders for the same reminder interval.',
-            'eyebrow' => 'Invoice reminder',
-            'document' => $this->invoiceDocument($invoice),
+            'footerText' => 'Reminders, new bills and receipts for this month are kept in this one email thread. Already paid? You can ignore this reminder.',
+            'eyebrow' => $eyebrow,
+            'document' => $document,
         ]);
     }
-
-    public function sendRentOverdueReminder(Invoice $invoice, int $daysOverdue): bool
-    {
-        $invoice->loadMissing(['tenant', 'unit.property']);
-
-        return $this->send($invoice->tenant, [
-            'subjectLine' => 'Overdue rent reminder',
-            'preheader' => 'Your rent payment is overdue.',
-            'title' => 'Overdue rent reminder',
-            'introLines' => [
-                'Hi '.$this->firstName($invoice->tenant).',',
-                'Your rent payment is currently overdue by '.$daysOverdue.' day'.($daysOverdue === 1 ? '' : 's').'.',
-                'Please clear the balance to keep your account in good standing.',
-            ],
-            'details' => [
-                'Property' => $invoice->unit?->property?->name ?? 'Not specified',
-                'Unit' => $invoice->unit?->unit_number ?? 'Not specified',
-                'Original due date' => $invoice->due_date ? date('d M Y', strtotime((string) $invoice->due_date)) : 'Not specified',
-                'Days overdue' => (string) $daysOverdue,
-                'Outstanding balance' => $invoice->balance_amount_formatted,
-                'Billing period' => $this->invoicePeriod($invoice),
-            ],
-            'actionLabel' => 'Open Starmax Tenant Services app',
-            'actionUrl' => $this->tenantAppUrl(),
-            'footerText' => 'This is a periodic reminder to help avoid too-frequent notifications while keeping you updated.',
-            'eyebrow' => 'Overdue invoice',
-            'document' => $this->invoiceDocument($invoice),
-        ]);
-    }
-
-    public function tenantAccountCreated(Tenant $tenant): bool
+    /**
+     * @param  iterable<Invoice>  $moveInInvoices  Bills to include as a single statement in this email.
+     */
+    public function tenantAccountCreated(Tenant $tenant, iterable $moveInInvoices = []): bool
     {
         $tenant->loadMissing(['user', 'unit.property']);
 
-        return $this->send($tenant->user, [
+        return $this->send($tenant->user, $this->withMoveInStatement($tenant, $moveInInvoices, [
             'subjectLine' => 'Your Starmax Tenant Services account is ready',
             'preheader' => 'Your Starmax Tenant Services account and apartment assignment are ready.',
             'title' => 'Welcome to Starmax Tenant Services',
@@ -183,7 +199,7 @@ class TenantEmailService
             'actionLabel' => 'Open Starmax Tenant Services',
             'actionUrl' => $this->tenantAppUrl(),
             'footerText' => 'If you do not know your password, use Reset Password on the login screen to create a new one.',
-        ]);
+        ]));
     }
 
     public function landlordInvitation(Invitation $invitation): bool
@@ -249,7 +265,7 @@ class TenantEmailService
             ? 'For security, change your temporary password after first login. Your landlord cannot edit your M-Pesa details.'
             : 'If you cannot sign in, use Reset Password in the app. Your landlord cannot edit your M-Pesa details.';
 
-        return $this->sendToAddress($invitation->email, $invitation->invitee_name, [
+        $payload = [
             'subjectLine' => 'You have been invited to join Starmax Tenant Services',
             'preheader' => 'Open app onboarding instructions and accept your Starmax Tenant Services invitation.',
             'title' => 'You have a tenant invitation',
@@ -258,14 +274,30 @@ class TenantEmailService
             'actionLabel' => 'Open invitation instructions',
             'actionUrl' => $this->tenantInviteUrl($invitation),
             'footerText' => $footerText,
-        ]);
+        ];
+
+        $moveInTenant = $options['moveInTenant'] ?? null;
+        $moveInInvoices = array_values($options['moveInInvoices'] ?? []);
+        if ($moveInTenant instanceof Tenant && $moveInInvoices !== []) {
+            $moveInTenant->loadMissing('user');
+            if (strcasecmp((string) $moveInTenant->user?->email, (string) $invitation->email) === 0) {
+                $payload = $this->withMoveInStatement($moveInTenant, $moveInInvoices, $payload);
+            } else {
+                $this->sendInvoiceStatements($moveInInvoices);
+            }
+        }
+
+        return $this->sendToAddress($invitation->email, $invitation->invitee_name, $payload);
     }
 
-    public function tenantAssigned(Tenant $tenant): bool
+    /**
+     * @param  iterable<Invoice>  $moveInInvoices  Bills to include as a single statement in this email.
+     */
+    public function tenantAssigned(Tenant $tenant, iterable $moveInInvoices = []): bool
     {
         $tenant->loadMissing(['user', 'unit.property']);
 
-        return $this->send($tenant->user, [
+        return $this->send($tenant->user, $this->withMoveInStatement($tenant, $moveInInvoices, [
             'subjectLine' => 'Your apartment has been assigned',
             'preheader' => 'Your Starmax Tenant Services unit assignment is now active.',
             'title' => 'Your apartment is ready in Starmax Tenant Services',
@@ -285,7 +317,7 @@ class TenantEmailService
             'actionLabel' => 'Open Starmax Tenant Services',
             'actionUrl' => $this->tenantAppUrl(),
             'footerText' => 'If anything looks wrong, please contact your landlord or property manager.',
-        ]);
+        ]));
     }
 
     public function tenancyClosed(Tenant $tenant): bool
@@ -311,33 +343,50 @@ class TenantEmailService
         ]);
     }
 
+    /**
+     * Inside batchInvoiceEmails()/captureInvoiceEmails() the invoice is buffered
+     * so rent, water, garbage and deposit bills reach the tenant as one statement.
+     */
     public function invoiceCreated(Invoice $invoice): bool
     {
+        if ($this->invoiceFrames !== []) {
+            $this->invoiceFrames[array_key_last($this->invoiceFrames)][] = $invoice;
+
+            return true;
+        }
+
         $invoice->loadMissing(['tenant', 'unit.property']);
 
-        return $this->send($invoice->tenant, [
-            'subjectLine' => 'New '.strtolower((string) $invoice->billing_type).' invoice issued',
-            'preheader' => 'A new invoice is available in your Starmax Tenant Services account.',
-            'title' => 'New invoice available',
-            'introLines' => [
-                'Hi '.$this->firstName($invoice->tenant).',',
-                'A new '.strtolower((string) $invoice->billing_type).' invoice has been issued for your unit.',
-            ],
-            'details' => [
-                'Property' => $invoice->unit?->property?->name ?? 'Not specified',
-                'Unit' => $invoice->unit?->unit_number ?? 'Not specified',
-                'Billing period' => $this->invoicePeriod($invoice),
-                'Amount due' => $invoice->total_amount_formatted,
-                'Due date' => $invoice->due_date
-                    ? date('d M Y', strtotime((string) $invoice->due_date))
-                    : 'Not specified',
-            ],
-            'actionLabel' => 'View invoice',
-            'actionUrl' => $this->tenantAppUrl(),
-            'footerText' => 'Please pay before the due date to keep your account in good standing.',
-            'eyebrow' => 'Invoice issued',
-            'document' => $this->invoiceDocument($invoice),
-        ]);
+        return $this->sendBillStatement($invoice->tenant, collect([$invoice]));
+    }
+
+    /**
+     * Runs the callback and emails every invoice created inside it as one
+     * combined statement per tenant. Nested batches merge into the outer one.
+     */
+    public function batchInvoiceEmails(callable $callback): mixed
+    {
+        $result = $this->collectInvoices($callback, $invoices);
+
+        if ($this->invoiceFrames !== []) {
+            $key = array_key_last($this->invoiceFrames);
+            $this->invoiceFrames[$key] = array_merge($this->invoiceFrames[$key], $invoices);
+        } else {
+            $this->sendInvoiceStatements($invoices);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Runs the callback and returns the invoices it created without emailing
+     * them, so the caller can include them in another email (e.g. onboarding).
+     *
+     * @param  array<int, Invoice>|null  $invoices
+     */
+    public function captureInvoiceEmails(callable $callback, ?array &$invoices = null): mixed
+    {
+        return $this->collectInvoices($callback, $invoices);
     }
 
     public function paymentReceived(Payment $payment): bool
@@ -357,20 +406,27 @@ class TenantEmailService
             'Paid at' => $payment->paid_at?->format('d M Y H:i') ?? now()->format('d M Y H:i'),
         ];
 
-        $tenantSent = $this->send($invoice?->tenant, [
-            'subjectLine' => 'Payment received',
-            'preheader' => 'Your rent payment has been recorded.',
-            'title' => 'Payment received successfully',
-            'introLines' => [
-                'Hi '.$this->firstName($invoice?->tenant).',',
-                'We have recorded your payment. Here are the details.',
-            ],
-            'details' => $details,
-            'actionLabel' => 'View payment',
-            'actionUrl' => $this->tenantAppUrl(),
-            'footerText' => 'Keep this email as your payment confirmation.',
-        ]);
-
+        $tenantSent = $invoice?->tenant
+            ? $this->sendBillingThread($invoice->tenant, [
+                'preheader' => 'We have received your payment of '.$this->formatKes($payment->amount).'.',
+                'title' => 'Payment received',
+                'introLines' => [
+                    'Hi '.$this->firstName($invoice->tenant).',',
+                    'Thank you. We have recorded your payment of '.$this->formatKes($payment->amount).'. The bills it covered and your remaining balance are below.',
+                ],
+                'details' => [
+                    'Payment method' => $payment->method ?: 'Not specified',
+                    'M-Pesa receipt' => $payment->mpesa_receipt ?: 'Not captured',
+                    'Reference' => $payment->reference ?: 'Not specified',
+                    'Paid at' => $payment->paid_at?->format('d M Y H:i') ?? now()->format('d M Y H:i'),
+                ],
+                'actionLabel' => 'View payment',
+                'actionUrl' => $this->tenantAppUrl(),
+                'footerText' => 'Keep this email as your payment confirmation.',
+                'eyebrow' => 'Payment receipt',
+                'document' => $this->receiptDocument($payment, $invoice->tenant),
+            ])
+            : false;
         $stakeholders = collect([$invoice?->unit?->property?->landlord])
             ->merge(User::query()
                 ->where('is_active', true)
@@ -554,6 +610,253 @@ class TenantEmailService
         return env('TENANT_APP_DOWNLOAD_URL', rtrim(config('app.url'), '/').'/download/apk');
     }
 
+    /**
+     * @param  array<int, Invoice>|null  $captured
+     */
+    private function collectInvoices(callable $callback, ?array &$captured): mixed
+    {
+        $this->invoiceFrames[] = [];
+
+        try {
+            return $callback();
+        } finally {
+            $captured = array_pop($this->invoiceFrames) ?? [];
+        }
+    }
+
+    /**
+     * @param  array<int, Invoice>  $invoices
+     */
+    private function sendInvoiceStatements(array $invoices): void
+    {
+        collect($invoices)
+            ->unique('id')
+            ->each(fn (Invoice $invoice) => $invoice->loadMissing(['tenant', 'unit.property']))
+            ->groupBy('tenant_id')
+            ->each(fn (Collection $group) => $this->sendBillStatement($group->first()->tenant, $group->values()));
+    }
+
+    private function sendBillStatement(?User $tenant, Collection $invoices): bool
+    {
+        if (! $tenant || $invoices->isEmpty()) {
+            return false;
+        }
+
+        $invoices = $invoices->sortBy(fn (Invoice $invoice) => $this->billingSortOrder($invoice))->values();
+        $previousBalance = (float) Invoice::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+            ->whereNotIn('id', $invoices->pluck('id'))
+            ->get(['total_amount', 'paid_amount'])
+            ->sum(fn (Invoice $invoice) => $invoice->balance_amount);
+        $document = $this->statementDocument($tenant, $invoices, 'total', null, $previousBalance);
+        $names = $this->joinNames($invoices->map(fn (Invoice $invoice) => strtolower($this->billingLabel($invoice)))->unique()->values()->all());
+        $single = $invoices->count() === 1;
+
+        return $this->sendBillingThread($tenant, [
+            'preheader' => ($single ? 'New '.$names.' bill' : 'New bills: '.$names).' · '.$document['balance'].' due.',
+            'title' => $single ? 'New '.$names.' bill' : 'Your new bills',
+            'introLines' => [
+                'Hi '.$this->firstName($tenant).',',
+                $single
+                    ? 'A new '.$names.' bill has been issued for your unit.'
+                    : 'We have issued your '.$names.' bills. They are combined below so you can review and pay everything at once.',
+            ],
+            'actionLabel' => 'Pay in the Starmax app',
+            'actionUrl' => $this->tenantAppUrl(),
+            'footerText' => 'Please pay before the due date to keep your account in good standing. Reminders and receipts for this month will follow in this same email thread.',
+            'eyebrow' => $single ? 'Bill issued' : 'Monthly statement',
+            'document' => $document,
+        ]);
+    }
+
+    private function withMoveInStatement(Tenant $tenant, iterable $moveInInvoices, array $payload): array
+    {
+        $invoices = collect($moveInInvoices)
+            ->filter(fn ($invoice) => $invoice instanceof Invoice)
+            ->unique('id')
+            ->each(fn (Invoice $invoice) => $invoice->loadMissing(['tenant', 'unit.property']))
+            ->sortBy(fn (Invoice $invoice) => $this->billingSortOrder($invoice))
+            ->values();
+
+        if ($invoices->isEmpty() || ! $tenant->user) {
+            return $payload;
+        }
+
+        $document = $this->statementDocument($tenant->user, $invoices, 'total');
+        $document['label'] = 'Move-in statement';
+        $document['showDetails'] = true;
+        $payload['introLines'][] = 'Your move-in bills ('.$this->joinNames($invoices->map(fn (Invoice $invoice) => strtolower($this->billingLabel($invoice)))->unique()->values()->all()).') are combined in the statement below, so this is the only email you need.';
+        $payload['document'] = $document;
+
+        return $payload;
+    }
+
+    /**
+     * Billing emails for a tenant share a subject and thread id per month so
+     * mail clients group new bills, reminders and receipts into one thread.
+     */
+    private function sendBillingThread(User $tenant, array $payload): bool
+    {
+        $month = now()->format('F Y');
+
+        return $this->send($tenant, $payload + [
+            'subjectLine' => 'Rent & bills · '.$month,
+            'threadId' => sprintf(
+                'billing.%s.%s@%s',
+                $tenant->id,
+                now()->format('Ym'),
+                parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'starmax.local'
+            ),
+        ]);
+    }
+
+    /**
+     * @param  Collection<int, Invoice>  $invoices
+     * @param  'total'|'balance'  $amountField
+     */
+    private function statementDocument(User $tenant, Collection $invoices, string $amountField, ?callable $periodNote = null, float $previousBalance = 0.0): array
+    {
+        $multiUnit = $invoices->pluck('unit_id')->unique()->count() > 1;
+        $first = $invoices->first();
+
+        $lineItems = $invoices->map(function (Invoice $invoice) use ($multiUnit, $amountField, $periodNote) {
+            $description = $this->billingLabel($invoice);
+            if ($multiUnit && $invoice->unit?->unit_number) {
+                $description .= ' · Unit '.$invoice->unit->unit_number;
+            }
+            if ((float) $invoice->penalty_amount > 0) {
+                $description .= ' (incl. penalty)';
+            }
+            $note = $periodNote
+                ? $periodNote($invoice)
+                : ($invoice->due_date ? 'due '.$invoice->due_date->format('d M') : null);
+
+            return [
+                'description' => $description,
+                'period' => $this->invoicePeriod($invoice).($note ? ' · '.$note : ''),
+                'amount' => $amountField === 'balance' ? $invoice->balance_amount_formatted : $invoice->total_amount_formatted,
+            ];
+        })->values()->all();
+
+        $paid = (float) $invoices->sum(fn (Invoice $invoice) => (float) $invoice->paid_amount);
+        $balance = (float) $invoices->sum(fn (Invoice $invoice) => $invoice->balance_amount) + $previousBalance;
+        $totals = $amountField === 'balance'
+            ? ['Outstanding bills' => (string) $invoices->count()]
+            : array_filter([
+                'New charges' => $this->formatKes($invoices->sum(fn (Invoice $invoice) => (float) $invoice->total_amount)),
+                'Already paid' => $paid > 0 ? $this->formatKes($paid) : null,
+                'Previous unpaid balance' => $previousBalance > 0 ? $this->formatKes($previousBalance) : null,
+            ]);
+        $hasOverdue = $invoices->contains(fn (Invoice $invoice) => $invoice->balance_amount > 0
+            && $invoice->due_date
+            && $invoice->due_date->copy()->startOfDay()->lt(now()->startOfDay()));
+        $earliestDue = $invoices
+            ->filter(fn (Invoice $invoice) => $invoice->due_date && $invoice->balance_amount > 0)
+            ->min(fn (Invoice $invoice) => $invoice->due_date->timestamp);
+
+        return [
+            'label' => 'Statement',
+            'number' => '#ST-'.now()->format('Ym').'-'.strtoupper(substr(str_replace('-', '', (string) $tenant->id), -6)),
+            'status' => $hasOverdue ? 'Overdue' : ($balance > 0 ? 'Due' : 'Paid'),
+            'billTo' => $tenant->name ?: 'Tenant',
+            'property' => $invoices->map(fn (Invoice $invoice) => $invoice->unit?->property?->name)->filter()->unique()->implode(', ') ?: 'Property not specified',
+            'unit' => ! $multiUnit && $first?->unit?->unit_number ? 'Unit '.$first->unit->unit_number : null,
+            'issueDate' => now()->format('d M Y'),
+            'dueDate' => $earliestDue ? Carbon::createFromTimestamp($earliestDue)->format('d M Y') : 'Not specified',
+            'lineItems' => $lineItems,
+            'totals' => $totals,
+            'balance' => $this->formatKes($balance),
+            'balanceLabel' => 'Total due',
+        ];
+    }
+
+    private function receiptDocument(Payment $payment, User $tenant): array
+    {
+        $allocations = collect($payment->metadata['invoice_allocations'] ?? [
+            ['invoice_id' => $payment->invoice_id, 'amount' => (float) $payment->amount],
+        ])->filter(fn ($allocation) => ! empty($allocation['invoice_id']));
+        $invoices = Invoice::with('unit.property')
+            ->whereIn('id', $allocations->pluck('invoice_id'))
+            ->get()
+            ->keyBy('id');
+        $multiUnit = $invoices->pluck('unit_id')->unique()->count() > 1;
+
+        $lineItems = $allocations->map(function (array $allocation) use ($invoices, $multiUnit) {
+            $invoice = $invoices->get($allocation['invoice_id']);
+
+            return [
+                'description' => $invoice
+                    ? $this->billingLabel($invoice).($multiUnit && $invoice->unit?->unit_number ? ' · Unit '.$invoice->unit->unit_number : '')
+                    : 'Bill payment',
+                'period' => $invoice ? $this->invoicePeriod($invoice).' · '.($invoice->balance_amount > 0 ? 'balance '.$invoice->balance_amount_formatted : 'paid in full') : '—',
+                'amount' => $this->formatKes($allocation['amount'] ?? 0),
+            ];
+        })->values()->all();
+
+        $outstanding = (float) Invoice::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+            ->get(['total_amount', 'paid_amount'])
+            ->sum(fn (Invoice $invoice) => $invoice->balance_amount);
+        $first = $invoices->first();
+
+        return [
+            'label' => 'Receipt',
+            'number' => $payment->mpesa_receipt ?: ($payment->reference ?: '#'.strtoupper(substr(str_replace('-', '', (string) $payment->id), -10))),
+            'status' => 'Paid',
+            'billTo' => $tenant->name ?: 'Tenant',
+            'property' => $invoices->map(fn (Invoice $invoice) => $invoice->unit?->property?->name)->filter()->unique()->implode(', ') ?: 'Property not specified',
+            'unit' => ! $multiUnit && $first?->unit?->unit_number ? 'Unit '.$first->unit->unit_number : null,
+            'issueLabel' => 'Paid',
+            'issueDate' => $payment->paid_at?->format('d M Y') ?? now()->format('d M Y'),
+            'dueDate' => false,
+            'lineItems' => $lineItems,
+            'totals' => ['Amount paid' => $this->formatKes($payment->amount)],
+            'balance' => $this->formatKes($outstanding),
+            'balanceLabel' => 'Remaining balance',
+            'showDetails' => true,
+        ];
+    }
+
+    private function billingLabel(Invoice $invoice): string
+    {
+        return match (strtoupper((string) $invoice->billing_type)) {
+            'RENT' => 'Rent',
+            'WATER' => 'Water',
+            'GARBAGE' => 'Garbage',
+            'DEPOSIT' => 'Security deposit',
+            'ELECTRICITY' => 'Electricity',
+            default => ucfirst(strtolower(str_replace('_', ' ', (string) $invoice->billing_type))) ?: 'Bill',
+        };
+    }
+
+    private function billingSortOrder(Invoice $invoice): string
+    {
+        $rank = ['RENT' => 0, 'DEPOSIT' => 1, 'WATER' => 2, 'ELECTRICITY' => 3, 'GARBAGE' => 4][strtoupper((string) $invoice->billing_type)] ?? 9;
+
+        return sprintf('%010d-%d', $invoice->due_date?->timestamp ?? 0, $rank);
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     */
+    private function joinNames(array $names): string
+    {
+        if (count($names) <= 1) {
+            return $names[0] ?? 'bill';
+        }
+
+        $last = array_pop($names);
+
+        return implode(', ', $names).' and '.$last;
+    }
+
+    private function formatKes($amount): string
+    {
+        return 'KSh '.number_format((float) $amount, 2);
+    }
+
     private function invoicePeriod(Invoice $invoice): string
     {
         if (! $invoice->period_month || ! $invoice->period_year) {
@@ -561,40 +864,5 @@ class TenantEmailService
         }
 
         return date('F Y', mktime(0, 0, 0, (int) $invoice->period_month, 1, (int) $invoice->period_year));
-    }
-
-    private function invoiceDocument(Invoice $invoice): array
-    {
-        $type = ucfirst(strtolower(str_replace('_', ' ', (string) $invoice->billing_type)));
-        $lineItems = [[
-            'description' => $type.' charge',
-            'period' => $this->invoicePeriod($invoice),
-            'amount' => $invoice->amount_formatted,
-        ]];
-        if ((float) $invoice->penalty_amount > 0) {
-            $lineItems[] = [
-                'description' => 'Penalty / late fee',
-                'period' => $this->invoicePeriod($invoice),
-                'amount' => $invoice->penalty_amount_formatted,
-            ];
-        }
-
-        return [
-            'number' => '#'.strtoupper(substr(str_replace('-', '', (string) $invoice->id), -10)),
-            'status' => ucfirst(strtolower((string) $invoice->status)),
-            'billTo' => $invoice->tenant?->name ?? 'Tenant',
-            'property' => $invoice->unit?->property?->name ?? 'Property not specified',
-            'unit' => $invoice->unit?->unit_number ? 'Unit '.$invoice->unit->unit_number : null,
-            'issueDate' => $invoice->issue_date?->format('d M Y') ?? 'Not specified',
-            'dueDate' => $invoice->due_date?->format('d M Y') ?? 'Not specified',
-            'lineItems' => $lineItems,
-            'totals' => array_filter([
-                'Subtotal' => $invoice->amount_formatted,
-                'Penalty' => (float) $invoice->penalty_amount > 0 ? $invoice->penalty_amount_formatted : null,
-                'Invoice total' => $invoice->total_amount_formatted,
-                'Amount paid' => $invoice->paid_amount_formatted,
-            ], fn ($value) => $value !== null),
-            'balance' => $invoice->balance_amount_formatted,
-        ];
     }
 }

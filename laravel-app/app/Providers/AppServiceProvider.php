@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\AdminReadinessService;
+use App\Services\TenantEmailService;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -14,7 +15,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Shared so invoice emails buffered by TenantBillingService and the
+        // controllers that wrap it combine into one statement per tenant.
+        $this->app->singleton(TenantEmailService::class);
     }
 
     /**

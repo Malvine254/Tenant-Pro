@@ -171,11 +171,17 @@ class InvitationController extends Controller
         });
 
         $tenant = $tenant->fresh(['user', 'unit.property']);
-        $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+        $invoice = app(TenantEmailService::class)->batchInvoiceEmails(function () use ($tenant) {
+            $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+            if ($invoice->wasRecentlyCreated) {
+                app(TenantEmailService::class)->invoiceCreated($invoice);
+            }
+
+            return $invoice;
+        });
         app(TenantAppNotificationService::class)->tenantAssigned($tenant);
         if ($invoice->wasRecentlyCreated) {
             app(TenantAppNotificationService::class)->invoiceCreated($invoice);
-            app(TenantEmailService::class)->invoiceCreated($invoice);
         }
         return true;
     }

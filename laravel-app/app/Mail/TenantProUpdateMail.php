@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 class TenantProUpdateMail extends Mailable
@@ -23,7 +24,25 @@ class TenantProUpdateMail extends Mailable
         public ?string $highlightLabel = null,
         public ?string $highlightValue = null,
         public ?array $document = null,
+        public ?string $threadId = null,
     ) {
+    }
+
+    /**
+     * Emails that share a thread id reference the same virtual root message, so
+     * mail clients group them (together with an identical subject) into one
+     * conversation instead of separate emails.
+     */
+    public function headers(): Headers
+    {
+        if (! $this->threadId) {
+            return new Headers();
+        }
+
+        return new Headers(
+            references: [$this->threadId],
+            text: ['In-Reply-To' => '<'.$this->threadId.'>'],
+        );
     }
 
     public function build(): self

@@ -28,6 +28,8 @@ class RentReminderService
 
         $sent = 0;
         $skipped = 0;
+        /** @var array<string, array{tenant: \App\Models\User, triggered: array<int, array{invoice: Invoice, daysUntilDue: int}>}> $emailReminders */
+        $emailReminders = [];
 
         foreach ($invoices as $invoice) {
             if (!$invoice instanceof Invoice) {
@@ -42,7 +44,8 @@ class RentReminderService
                 continue;
             }
 
-            $daysUntilDue = $today->diffInDays($dueDate, false);
+            // Carbon 3 returns a float; the strict reminder-day checks need an int.
+            $daysUntilDue = (int) $today->diffInDays($dueDate, false);
             if ($daysUntilDue >= 0) {
                 if (!in_array($daysUntilDue, [7, 3, 1, 0], true)) {
                     $skipped++;
@@ -86,7 +89,7 @@ class RentReminderService
                     ]
                 );
 
-                $this->emailService->sendRentDueReminder($invoice, $daysUntilDue);
+                $this->queueEmailReminder($emailReminders, $invoice, $daysUntilDue, $today);
                 $sent++;
                 continue;
             }
@@ -131,8 +134,18 @@ class RentReminderService
                 ]
             );
 
-            $this->emailService->sendRentOverdueReminder($invoice, $daysOverdue);
+            $this->queueEmailReminder($emailReminders, $invoice, -$daysOverdue, $today);
             $sent++;
+        }
+
+        // One email per tenant listing all outstanding bills, rather than one
+        // email per rent/water/garbage invoice.
+        foreach ($emailReminders as $tenantId => $reminder) {
+            $this->emailService->sendBillingReminder(
+                $reminder['tenant'],
+                $reminder['triggered'],
+                $invoices->where('tenant_id', $tenantId)
+            );
         }
 
         Log::info('Rent reminder job completed', [
@@ -148,6 +161,17 @@ class RentReminderService
             'sent' => $sent,
             'skipped' => $skipped,
         ];
+    }
+
+    private function queueEmailReminder(array &$emailReminders, Invoice $invoice, int $daysUntilDue, Carbon $today): void
+    {
+        // Bills issued today were already emailed in today's statement.
+        if ($invoice->created_at?->isSameDay($today)) {
+            return;
+        }
+
+        $emailReminders[$invoice->tenant_id] ??= ['tenant' => $invoice->tenant, 'triggered' => []];
+        $emailReminders[$invoice->tenant_id]['triggered'][] = ['invoice' => $invoice, 'daysUntilDue' => $daysUntilDue];
     }
 
     private function alreadySentToday(string $userId, string $invoiceId, string $reminderKey, Carbon $today): bool

@@ -128,18 +128,25 @@ class TenantAdminController extends Controller
         });
 
         $tenant = $tenant->fresh(['user', 'unit.property']);
-        $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+        $moveInInvoices = [];
+        $invoice = app(TenantEmailService::class)->captureInvoiceEmails(function () use ($tenant) {
+            $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+            if ($invoice->wasRecentlyCreated) {
+                app(TenantEmailService::class)->invoiceCreated($invoice);
+            }
+
+            return $invoice;
+        }, $moveInInvoices);
         app(TenantAppNotificationService::class)->tenantAssigned($tenant);
         if ($invoice->wasRecentlyCreated) {
             app(TenantAppNotificationService::class)->invoiceCreated($invoice);
-            app(TenantEmailService::class)->invoiceCreated($invoice);
         }
 
         return redirect()
             ->route('admin.tenants.show', $tenant)
             ->with(
                 'success',
-                app(TenantEmailService::class)->tenantAccountCreated($tenant)
+                app(TenantEmailService::class)->tenantAccountCreated($tenant, $moveInInvoices)
                     ? 'Tenant created, assigned to unit, invoice generated, and onboarding email sent.'
                     : 'Tenant created, assigned to unit, and invoice generated. Onboarding email could not be sent; check mail logs.'
             );
@@ -200,18 +207,25 @@ class TenantAdminController extends Controller
         });
 
         $tenant = $tenant->fresh(['user', 'unit.property']);
-        $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+        $moveInInvoices = [];
+        $invoice = app(TenantEmailService::class)->captureInvoiceEmails(function () use ($tenant) {
+            $invoice = app(TenantBillingService::class)->createInitialRentInvoice($tenant);
+            if ($invoice->wasRecentlyCreated) {
+                app(TenantEmailService::class)->invoiceCreated($invoice);
+            }
+
+            return $invoice;
+        }, $moveInInvoices);
         app(TenantAppNotificationService::class)->tenantAssigned($tenant);
         if ($invoice->wasRecentlyCreated) {
             app(TenantAppNotificationService::class)->invoiceCreated($invoice);
-            app(TenantEmailService::class)->invoiceCreated($invoice);
         }
 
         return redirect()
             ->route('admin.tenants.show', $tenant)
             ->with(
                 'success',
-                app(TenantEmailService::class)->tenantAssigned($tenant)
+                app(TenantEmailService::class)->tenantAssigned($tenant, $moveInInvoices)
                     ? 'Existing tenant account assigned to unit, invoice generated, and notified by email.'
                     : 'Existing tenant account assigned to unit and invoice generated. Email notification could not be sent; check mail logs.'
             );

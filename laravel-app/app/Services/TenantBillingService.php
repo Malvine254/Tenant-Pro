@@ -14,7 +14,17 @@ class TenantBillingService
     ) {
     }
 
+    /**
+     * Creates the move-in bills. Deposit and utility emails are batched into
+     * one statement; callers that also email the rent invoice should wrap this
+     * call in TenantEmailService::batchInvoiceEmails() or captureInvoiceEmails().
+     */
     public function createInitialRentInvoice(Tenant $tenant): Invoice
+    {
+        return $this->emailService->batchInvoiceEmails(fn () => $this->createMoveInInvoices($tenant));
+    }
+
+    private function createMoveInInvoices(Tenant $tenant): Invoice
     {
         $tenant->loadMissing(['user', 'unit.property']);
 
@@ -82,6 +92,16 @@ class TenantBillingService
 
     public function syncMonthlyRentForActiveTenancies(?Carbon $asOf = null): array
     {
+        return $this->emailService->batchInvoiceEmails(fn () => $this->syncActiveTenancies($asOf));
+    }
+
+    public function syncMonthlyRentForTenantUnit(string $tenantUserId, string $unitId, ?Carbon $asOf = null): int
+    {
+        return $this->emailService->batchInvoiceEmails(fn () => $this->syncTenantUnit($tenantUserId, $unitId, $asOf));
+    }
+
+    private function syncActiveTenancies(?Carbon $asOf): array
+    {
         $asOf = ($asOf ?: now())->copy()->startOfDay();
         $tenants = Tenant::query()
             ->with(['user', 'unit.property'])
@@ -99,7 +119,7 @@ class TenantBillingService
         ];
     }
 
-    public function syncMonthlyRentForTenantUnit(string $tenantUserId, string $unitId, ?Carbon $asOf = null): int
+    private function syncTenantUnit(string $tenantUserId, string $unitId, ?Carbon $asOf): int
     {
         $tenant = Tenant::query()
             ->with(['user', 'unit.property'])
@@ -141,7 +161,7 @@ class TenantBillingService
             ->first();
 
         if (! $latestRentInvoice) {
-            $initial = $this->createInitialRentInvoice($tenant);
+            $initial = $this->createMoveInInvoices($tenant);
             if ($initial->wasRecentlyCreated) {
                 $this->appNotificationService->invoiceCreated($initial);
                 $this->emailService->invoiceCreated($initial);

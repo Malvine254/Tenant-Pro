@@ -51,6 +51,7 @@ class TenantDepositBillingTest extends TestCase
         $notifications->shouldReceive('invoiceCreated')->zeroOrMoreTimes();
         $emails = Mockery::mock(TenantEmailService::class);
         $emails->shouldReceive('invoiceCreated')->zeroOrMoreTimes();
+        $emails->shouldReceive('batchInvoiceEmails')->zeroOrMoreTimes()->andReturnUsing(fn (callable $callback) => $callback());
         $billing = new TenantBillingService($notifications, $emails);
 
         $billing->createInitialRentInvoice($tenancy);

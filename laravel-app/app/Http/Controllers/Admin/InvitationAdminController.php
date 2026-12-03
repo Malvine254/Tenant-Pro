@@ -149,6 +149,7 @@ class InvitationAdminController extends Controller
         abort_if($unit->tenant()->where('is_active', true)->exists(), 422, 'This unit is already occupied.');
 
         $autoAssignedTenant = null;
+        $moveInInvoices = [];
 
         $invitation = DB::transaction(function () use ($request, $data, $unit, $normalizedEmail, $firstTimeSetup, &$autoAssignedTenant) {
             return Invitation::create([
@@ -204,11 +205,17 @@ class InvitationAdminController extends Controller
                 return $tenant->fresh(['user', 'unit.property']);
             });
 
-            $invoice = app(TenantBillingService::class)->createInitialRentInvoice($autoAssignedTenant);
+            $invoice = app(TenantEmailService::class)->captureInvoiceEmails(function () use ($autoAssignedTenant) {
+                $invoice = app(TenantBillingService::class)->createInitialRentInvoice($autoAssignedTenant);
+                if ($invoice->wasRecentlyCreated) {
+                    app(TenantEmailService::class)->invoiceCreated($invoice);
+                }
+
+                return $invoice;
+            }, $moveInInvoices);
             app(TenantAppNotificationService::class)->tenantAssigned($autoAssignedTenant);
             if ($invoice->wasRecentlyCreated) {
                 app(TenantAppNotificationService::class)->invoiceCreated($invoice);
-                app(TenantEmailService::class)->invoiceCreated($invoice);
             }
         }
 
@@ -216,6 +223,8 @@ class InvitationAdminController extends Controller
             'loginEmail' => $loginUser->email,
             'temporaryPassword' => $temporaryPassword,
             'firstTimeSetup' => $firstTimeSetup,
+            'moveInTenant' => $autoAssignedTenant,
+            'moveInInvoices' => $moveInInvoices,
         ]);
 
         return back()->with(
