@@ -114,7 +114,7 @@
     const p = path();
     const tabs = TABS.map((t) => `<a data-go="${t[0]}" class="${active === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></a>`).join('');
     const back = o.back || BACK[p];
-    const left = back ? `<a data-go="${back}" class="hb" aria-label="Back">${ic('back')}</a>` : `<a data-go="/more" class="hb" aria-label="Menu">${ic('menu')}</a>`;
+    const left = back ? `<a data-go="${back}" class="hb" aria-label="Back">${ic('back')}</a>` : '';
     const bar = `<div class="bar">${left}<span>${esc(o.title || HEAD[p] || 'Starmax')}</span></div>`;
     $app.innerHTML = `<div class="topbar appbar">${bar}</div>${o.hero ? `<header class="appbar tall herob">${o.hero}</header>` : ''}<div class="page${o.hero ? ' lift' : ''}">${html}</div><nav class="tabs">${tabs}</nav>`;
   }
