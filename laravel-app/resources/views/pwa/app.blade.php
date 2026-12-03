@@ -12,12 +12,12 @@
     <link rel="icon" type="image/png" href="{{ asset('pwa/icon-192.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('pwa/icon-192.png') }}">
     <title>Starmax Tenant Services</title>
-    <link rel="stylesheet" href="{{ asset('pwa/app.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('pwa/app.css') }}?v=10">
 </head>
 <body>
     <div id="app"><div class="splash"><img src="{{ asset('pwa/icon-192.png') }}" alt="Starmax"><p>Loading…</p></div></div>
     <div id="toast" class="toast" hidden></div>
     <script>window.PWA = { api: @json(url('/api/web')), base: @json(url('/app')), apkUrl: @json(url('/download/apk')) };</script>
-    <script src="{{ asset('pwa/app.js') }}?v=4"></script>
+    <script src="{{ asset('pwa/app.js') }}?v=10"></script>
 </body>
 </html>
