@@ -121,6 +121,10 @@
     <string name="mpesa_success_title">Payment successful!</string>
     <string name="mpesa_failed_title">Payment not completed</string>
     <string name="mpesa_unconfirmed_title">Prompt sent</string>
+    <string name="mpesa_method_name">M-Pesa Express (STK Push)</string>
+    <string name="mpesa_close_dialog">Close</string>
+    <string name="mpesa_try_again">Try again</string>
+    <string name="mpesa_processing_close_hint">You can close this. If you approve the prompt, your bill updates automatically.</string>
 
     <!-- Account -->
     <string name="account_intro">Manage your profile and session.</string>

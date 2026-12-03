@@ -14,7 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.tenantpro.app.R
 import com.tenantpro.app.data.model.ManualPaymentInstructions
+import com.tenantpro.app.databinding.DialogPaymentStatusBinding
 import com.tenantpro.app.databinding.FragmentPaymentBinding
 import com.tenantpro.app.utils.Resource
 import com.tenantpro.app.utils.gone
@@ -212,7 +214,7 @@ class PaymentFragment : Fragment() {
     }
 
     private var statusDialog: androidx.appcompat.app.AlertDialog? = null
-    private var statusDialogBinding: com.tenantpro.app.databinding.DialogPaymentStatusBinding? = null
+    private var statusDialogBinding: DialogPaymentStatusBinding? = null
 
     private fun renderPaymentPhase(phase: PaymentViewModel.PaymentPhase?) {
         if (phase == null) {
@@ -223,21 +225,37 @@ class PaymentFragment : Fragment() {
         }
 
         val dialogBinding = statusDialogBinding
-            ?: com.tenantpro.app.databinding.DialogPaymentStatusBinding.inflate(layoutInflater)
+            ?: DialogPaymentStatusBinding.inflate(layoutInflater)
                 .also { statusDialogBinding = it }
 
         if (statusDialog == null) {
-            statusDialog = MaterialAlertDialogBuilder(requireContext(), com.tenantpro.app.R.style.Theme_TenantPro_Dialog_Form)
+            statusDialog = MaterialAlertDialogBuilder(requireContext(), R.style.Theme_TenantPro_Dialog_Form)
                 .setView(dialogBinding.root)
-                .setCancelable(false)
-                .setPositiveButton("", null)
+                .setCancelable(true)
+                .setOnCancelListener { viewModel.dismissPhase() }
                 .create()
+                .apply { setCanceledOnTouchOutside(false) }
             statusDialog?.show()
         }
 
-        val dialog = statusDialog ?: return
-        fun showPositive(label: String, popOnDismiss: Boolean) {
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+        // The close (X) button is always available so a stuck, failed or cancelled
+        // payment never traps the tenant in this dialog.
+        dialogBinding.btnPaymentStatusClose.setOnClickListener {
+            val wasProcessing = viewModel.paymentPhase.value is PaymentViewModel.PaymentPhase.Processing
+            viewModel.dismissPhase()
+            if (wasProcessing) showSuccessSnackbar(getString(R.string.mpesa_processing_close_hint))
+        }
+
+        fun showResult(iconRes: Int, tintRes: Int) {
+            dialogBinding.progressPaymentStatus.gone()
+            dialogBinding.ivPaymentStatusPhone.gone()
+            dialogBinding.ivPaymentStatusIcon.setImageResource(iconRes)
+            dialogBinding.ivPaymentStatusIcon.setColorFilter(requireContext().getColor(tintRes))
+            dialogBinding.ivPaymentStatusIcon.visible()
+        }
+
+        fun primaryAction(label: String, popOnDismiss: Boolean) {
+            dialogBinding.btnPaymentStatusPrimary.apply {
                 text = label
                 visible()
                 setOnClickListener {
@@ -247,52 +265,60 @@ class PaymentFragment : Fragment() {
             }
         }
 
+        dialogBinding.btnPaymentStatusSecondary.gone()
+        dialogBinding.tvPaymentStatusReceipt.gone()
+
         when (phase) {
             is PaymentViewModel.PaymentPhase.Processing -> {
                 dialogBinding.progressPaymentStatus.visible()
+                dialogBinding.ivPaymentStatusPhone.visible()
                 dialogBinding.ivPaymentStatusIcon.gone()
-                dialogBinding.tvPaymentStatusReceipt.gone()
-                dialogBinding.tvPaymentStatusTitle.text = getString(com.tenantpro.app.R.string.mpesa_processing_title)
-                dialogBinding.tvPaymentStatusMessage.text = getString(com.tenantpro.app.R.string.mpesa_processing_message)
-                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.gone()
+                dialogBinding.tvPaymentStatusTitle.text = getString(R.string.mpesa_processing_title)
+                dialogBinding.tvPaymentStatusMessage.text = getString(R.string.mpesa_processing_message)
+                dialogBinding.btnPaymentStatusPrimary.gone()
+                dialogBinding.btnPaymentStatusSecondary.apply {
+                    text = getString(R.string.mpesa_close_dialog)
+                    visible()
+                    setOnClickListener { dialogBinding.btnPaymentStatusClose.performClick() }
+                }
             }
             is PaymentViewModel.PaymentPhase.Succeeded -> {
-                dialogBinding.progressPaymentStatus.gone()
-                dialogBinding.ivPaymentStatusIcon.setImageResource(com.tenantpro.app.R.drawable.ic_check_circle)
-                dialogBinding.ivPaymentStatusIcon.setColorFilter(requireContext().getColor(com.tenantpro.app.R.color.success))
-                dialogBinding.ivPaymentStatusIcon.visible()
-                dialogBinding.tvPaymentStatusTitle.text = getString(com.tenantpro.app.R.string.mpesa_success_title)
+                showResult(R.drawable.ic_check_circle, R.color.mpesa_green)
+                dialogBinding.tvPaymentStatusTitle.text = getString(R.string.mpesa_success_title)
                 dialogBinding.tvPaymentStatusMessage.text =
                     "${phase.amount.toKes()} received. Your invoice balance has been updated."
                 if (!phase.receipt.isNullOrBlank()) {
                     dialogBinding.tvPaymentStatusReceipt.text = "Receipt: ${phase.receipt}"
                     dialogBinding.tvPaymentStatusReceipt.visible()
                 }
-                showPositive("Done", true)
+                primaryAction("Done", true)
             }
             is PaymentViewModel.PaymentPhase.Failed -> {
-                dialogBinding.progressPaymentStatus.gone()
-                dialogBinding.ivPaymentStatusIcon.setImageResource(com.tenantpro.app.R.drawable.ic_error_outline)
-                dialogBinding.ivPaymentStatusIcon.setColorFilter(requireContext().getColor(com.tenantpro.app.R.color.error))
-                dialogBinding.ivPaymentStatusIcon.visible()
-                dialogBinding.tvPaymentStatusReceipt.gone()
-                dialogBinding.tvPaymentStatusTitle.text = getString(com.tenantpro.app.R.string.mpesa_failed_title)
+                showResult(R.drawable.ic_error_outline, R.color.error)
+                dialogBinding.tvPaymentStatusTitle.text = getString(R.string.mpesa_failed_title)
                 dialogBinding.tvPaymentStatusMessage.text = phase.message
-                showPositive("Close", false)
+                dialogBinding.btnPaymentStatusPrimary.apply {
+                    text = getString(R.string.mpesa_try_again)
+                    visible()
+                    setOnClickListener {
+                        viewModel.dismissPhase()
+                        binding.btnPay.performClick()
+                    }
+                }
+                dialogBinding.btnPaymentStatusSecondary.apply {
+                    text = getString(R.string.mpesa_close_dialog)
+                    visible()
+                    setOnClickListener { viewModel.dismissPhase() }
+                }
             }
             is PaymentViewModel.PaymentPhase.Unconfirmed -> {
-                dialogBinding.progressPaymentStatus.gone()
-                dialogBinding.ivPaymentStatusIcon.setImageResource(com.tenantpro.app.R.drawable.ic_check_circle)
-                dialogBinding.ivPaymentStatusIcon.setColorFilter(requireContext().getColor(com.tenantpro.app.R.color.primary))
-                dialogBinding.ivPaymentStatusIcon.visible()
-                dialogBinding.tvPaymentStatusReceipt.gone()
-                dialogBinding.tvPaymentStatusTitle.text = getString(com.tenantpro.app.R.string.mpesa_unconfirmed_title)
+                showResult(R.drawable.ic_check_circle, R.color.primary)
+                dialogBinding.tvPaymentStatusTitle.text = getString(R.string.mpesa_unconfirmed_title)
                 dialogBinding.tvPaymentStatusMessage.text = phase.message
-                showPositive("OK", true)
+                primaryAction("OK", true)
             }
         }
     }
-
     private fun showManualInstructions(details: ManualPaymentInstructions) {
         val isTill = details.paymentType.equals("TILL", ignoreCase = true)
         binding.tvManualBusinessName.text = details.businessName.orEmpty()
