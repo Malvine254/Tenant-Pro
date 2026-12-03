@@ -32,9 +32,9 @@ textarea{min-height:90px;resize:vertical}
 .badge.PAID,.badge.SUCCESS,.badge.SUCCESSFUL,.badge.COMPLETED,.badge.RESOLVED{background:#eaf8ef;color:#166534}
 .badge.UNPAID,.badge.OVERDUE,.badge.FAILED,.badge.HIGH,.badge.URGENT{background:#fff1f1;color:#991b1b}
 .badge.PARTIAL,.badge.PENDING,.badge.OPEN,.badge.MEDIUM,.badge.IN_PROGRESS{background:#fff8e7;color:#92400e}
-.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--blue);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 -4px 16px rgba(7,18,38,.18)}
-.tabs a{flex:1;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border-radius:12px;color:rgba(255,255,255,.7);font-size:11px;font-weight:600}
-.tabs a.on{color:#fff;background:rgba(255,255,255,.18)}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:#fff;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tabs a{flex:1;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;color:var(--blue);font-size:11px;font-weight:600}
+.tabs a.on{color:var(--blue)}
 .hero{background:linear-gradient(135deg,var(--navy),var(--navy2) 55%,#1a2a8f);color:#fff;border:0;box-shadow:0 10px 26px rgba(7,18,38,.25)}
 .hero .muted{color:rgba(255,255,255,.7)}
 .hero .btn{background:#fff;color:var(--navy)}

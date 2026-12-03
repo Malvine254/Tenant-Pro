@@ -1,5 +1,5 @@
 // Bump CACHE on each release so installed copies refresh automatically.
-const CACHE = 'starmax-pwa-v7';
+const CACHE = 'starmax-pwa-v8';
 const SHELL = ['/pwa/app.css', '/pwa/app.js', '/pwa/icon-192.png'];
 
 self.addEventListener('install', (e) => {
