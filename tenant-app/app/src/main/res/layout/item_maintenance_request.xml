@@ -38,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
-                android:textSize="9sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -48,7 +48,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvMaintenanceDescription"
@@ -57,7 +57,7 @@
             android:layout_marginTop="8dp"
             android:lineSpacingMultiplier="1.2"
             android:textColor="@color/on_surface_variant"
-            android:textSize="12sp" />
+            android:textSize="14sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -72,7 +72,7 @@
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
-                android:textSize="9sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -84,5 +84,12 @@
                 android:textSize="11sp"
                 android:visibility="gone" />
         </LinearLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMaintenanceDetails"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Activity and photos" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -225,7 +225,7 @@ class QueryChatAdapter(var outgoingInitials: String = "U") :
             val delivery = when (status.uppercase(Locale.ROOT)) {
                 "UPLOADING" -> "Uploading…"
                 "SENDING" -> "Sending…"
-                "QUEUED" -> "Queued"
+                "QUEUED" -> "Waiting to sync"
                 "READ" -> "✓✓"
                 "SENT" -> "✓"
                 else -> status

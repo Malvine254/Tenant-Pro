@@ -39,6 +39,7 @@ class Unit extends Model
         });
     }
     public function tenant() { return $this->hasOne(Tenant::class); }
+    public function tenancies() { return $this->hasMany(Tenant::class); }
     public function invoices() { return $this->hasMany(Invoice::class); }
     public function maintenanceRequests() { return $this->hasMany(MaintenanceRequest::class); }
     public function invitations() { return $this->hasMany(Invitation::class); }

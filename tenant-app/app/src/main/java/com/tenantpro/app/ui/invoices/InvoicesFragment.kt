@@ -369,6 +369,9 @@ class InvoicesFragment : Fragment() {
             putStringArrayList("invoiceIds", ArrayList(payableInvoices.map { it.id }))
             putString("invoiceLabel", "${payableInvoices.size} bills · ${group.title}")
             putFloat("remainingAmount", payableInvoices.sumOf { it.effectiveBalance() }.toFloat())
+            putString("invoiceBreakdown", payableInvoices.joinToString("\n") {
+                "${it.billingType.toBillingLabel()}: ${it.effectiveBalance().toKes()}"
+            })
         })
     }
 

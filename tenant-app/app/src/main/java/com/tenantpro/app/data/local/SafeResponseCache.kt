@@ -10,13 +10,18 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class CachedPayload(val payload: String, val updatedAt: Long)
+
 @Singleton
 class SafeResponseCache @Inject constructor(
     private val dao: CachedResponseDao,
     private val dataStore: DataStoreManager,
     private val cipher: LocalDataCipher
 ) {
-    suspend fun read(key: String, maxAgeMillis: Long? = null): String? {
+    suspend fun read(key: String, maxAgeMillis: Long? = null): String? =
+        readWithTimestamp(key, maxAgeMillis)?.payload
+
+    suspend fun readWithTimestamp(key: String, maxAgeMillis: Long? = null): CachedPayload? {
         val namespace = currentUserNamespace() ?: return null
         val entry = dao.get(namespace, key) ?: return null
         val age = System.currentTimeMillis() - entry.updatedAt
@@ -28,11 +33,12 @@ class SafeResponseCache @Inject constructor(
             dao.remove(namespace, key)
             return null
         }
-        return cipher.decrypt(entry.payload, associatedData(namespace, key)).also { decrypted ->
-            // Plaintext legacy rows, tampered ciphertext and invalidated keys all
-            // fail closed and are replaced by the next successful network fetch.
-            if (decrypted == null) dao.remove(namespace, key)
+        val decrypted = cipher.decrypt(entry.payload, associatedData(namespace, key))
+        if (decrypted == null) {
+            dao.remove(namespace, key)
+            return null
         }
+        return CachedPayload(decrypted, entry.updatedAt)
     }
 
     suspend fun write(key: String, payload: String) {

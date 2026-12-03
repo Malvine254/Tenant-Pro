@@ -33,7 +33,7 @@
         <button type="button" class="ui-tab" role="tab" data-ui-tab="notes" data-tab-panel="insp-panel-notes">4. Notes &amp; Submit</button>
     </div>
 
-    <form method="POST" action="{{ route('admin.inspections.store') }}" id="inspectionForm">
+    <form method="POST" action="{{ route('admin.inspections.store') }}" id="inspectionForm" enctype="multipart/form-data">
         @csrf
 
         <div id="insp-panel-basic" class="ui-tab-panel" role="tabpanel">
@@ -50,7 +50,7 @@
                 </div>
                 <div class="form-group">
                     <label>Unit / Room <span style="color:#f87171;">*</span></label>
-                    <select name="unit_id" id="selectUnit" required>
+                    <select name="unit_id" id="selectUnit" required onchange="filterTenantsByUnit()">
                         <option value="">Select unit</option>
                         @foreach($properties as $prop)
                             @foreach($prop->units as $unit)
@@ -60,6 +60,24 @@
                             @endforeach
                         @endforeach
                     </select>
+                </div>
+                <div class="form-group">
+                    <label for="selectTenant">Tenant</label>
+                    <select name="tenant_id" id="selectTenant">
+                        <option value="">Use active tenant, if any</option>
+                        @foreach($properties as $prop)
+                            @foreach($prop->units as $unit)
+                                @foreach($unit->tenancies as $tenancy)
+                                    @if($tenancy->user)
+                                        <option value="{{ $tenancy->user_id }}" data-unit="{{ $unit->id }}">
+                                            {{ $unit->unit_number }} - {{ $tenancy->user->name }} ({{ $tenancy->is_active ? 'Active' : 'Past tenancy' }})
+                                        </option>
+                                    @endif
+                                @endforeach
+                            @endforeach
+                        @endforeach
+                    </select>
+                    <small class="muted">For a closed tenancy, select the former tenant explicitly.</small>
                 </div>
                 <div class="form-group">
                     <label>Inspection Type <span style="color:#f87171;">*</span></label>
@@ -150,6 +168,10 @@
                 <label>General Notes / Summary</label>
                 <textarea name="general_notes" rows="4" placeholder="Additional observations, special agreements, key handover notes..."></textarea>
             </div>
+            <div class="form-group field-wide">
+                <label for="inspection-photos">Condition photos (up to 10, 5 MB each)</label>
+                <input id="inspection-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple>
+            </div>
             <div class="wizard-actions">
                 <button type="button" class="btn btn-secondary" data-goto="checklist">&larr; Back</button>
                 <div style="display:flex; gap:10px;">
@@ -174,9 +196,23 @@ function filterUnitsByProperty() {
             opt.style.display = 'none';
         }
     });
+    if (unitSelect.selectedOptions[0]?.getAttribute('data-property') !== propId) {
+        unitSelect.value = '';
+    }
+    filterTenantsByUnit();
+}
+
+function filterTenantsByUnit() {
+    const unitId = document.getElementById('selectUnit').value;
+    const tenantSelect = document.getElementById('selectTenant');
+    tenantSelect.value = '';
+    tenantSelect.querySelectorAll('option[data-unit]').forEach(option => {
+        option.hidden = option.getAttribute('data-unit') !== unitId;
+    });
 }
 
 (function () {
+    filterTenantsByUnit();
     const tabsWrap = document.getElementById('inspectionTabs');
     if (!tabsWrap) return;
     const tabs = Array.from(tabsWrap.querySelectorAll('[data-ui-tab]'));

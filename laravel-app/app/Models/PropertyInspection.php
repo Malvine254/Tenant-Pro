@@ -22,6 +22,9 @@ class PropertyInspection extends Model
         'checklist_data',
         'general_notes',
         'tenant_acknowledgement',
+        'tenant_response',
+        'tenant_response_note',
+        'tenant_responded_at',
     ];
 
     protected $casts = [
@@ -29,6 +32,7 @@ class PropertyInspection extends Model
         'meter_reading_water' => 'decimal:2',
         'meter_reading_electricity' => 'decimal:2',
         'checklist_data' => 'array',
+        'tenant_responded_at' => 'datetime',
     ];
 
     protected $appends = ['type_label', 'status_label'];
@@ -48,6 +52,11 @@ class PropertyInspection extends Model
         return $this->belongsTo(User::class, 'tenant_id');
     }
 
+    public function photos()
+    {
+        return $this->hasMany(InspectionPhoto::class)->orderBy('id');
+    }
+
     public function getTypeLabelAttribute(): string
     {
         return match ($this->type) {
@@ -61,7 +70,7 @@ class PropertyInspection extends Model
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {
-            'COMPLETED' => 'Certified & Completed',
+            'COMPLETED' => 'Inspection recorded',
             'DRAFT' => 'Draft',
             default => ucfirst(strtolower($this->status)),
         };

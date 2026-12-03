@@ -7,6 +7,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\PropertyController;
 use App\Http\Controllers\PushSubscriptionController;
@@ -68,6 +69,9 @@ $tenantApiRoutes = function () {
 		Route::get('/payments/{payment}/status', [PaymentController::class, 'status']);
 		Route::get('/payments/{payment}/receipt-pdf', [PaymentController::class, 'receiptPdf']);
 		Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
+        Route::get('/inspections', [InspectionController::class, 'index']);
+        Route::post('/inspections/{inspection}/response', [InspectionController::class, 'respond']);
+        Route::get('/inspections/{inspection}/photos/{photo}', [InspectionController::class, 'photo']);
 		Route::get('/users/me/trust-score', function (Request $request) {
 			$user = $request->user();
 			$score = app(\App\Services\TenantTrustScoreService::class)->calculateScore($user);
@@ -101,6 +105,8 @@ $tenantApiRoutes = function () {
 		Route::apiResource('payments', PaymentController::class)->except(['update']);
 		Route::apiResource('maintenance', MaintenanceRequestController::class)
 			->parameters(['maintenance' => 'maintenanceRequest']);
+		Route::post('/maintenance/{maintenanceRequest}/photos', [MaintenanceRequestController::class, 'uploadPhoto']);
+		Route::get('/maintenance/{maintenanceRequest}/photos/{photo}', [MaintenanceRequestController::class, 'photo']);
 		Route::apiResource('invitations', InvitationController::class);
 		Route::apiResource('support/conversations', SupportConversationController::class)
 			->parameters(['conversations' => 'supportConversation']);

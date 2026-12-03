@@ -1,6 +1,8 @@
 package com.tenantpro.app.ui.maintenance
 
 import androidx.lifecycle.ViewModel
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.tenantpro.app.data.model.MaintenanceRequestItem
 import com.tenantpro.app.data.repository.TenantFeatureRepository
@@ -126,7 +128,9 @@ class MaintenanceViewModel @Inject constructor(
             statusKey = status.uppercase(),
             createdAt = createdAt.toDisplayDate(),
             resolvedAt = resolvedAt.toDisplayDate(),
-            unitLabel = unitLabel
+            unitLabel = unitLabel,
+            events = events,
+            photos = photos
         )
     }
 
@@ -134,6 +138,18 @@ class MaintenanceViewModel @Inject constructor(
         .replace('_', ' ')
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 
+    fun uploadPhoto(requestId: String, uri: Uri, context: Context) {
+        viewModelScope.launch {
+            when (val result = repository.uploadMaintenancePhoto(requestId, uri, context)) {
+                is Resource.Success -> {
+                    _events.emit("Photo uploaded")
+                    refresh(forceRefresh = true)
+                }
+                is Resource.Error -> _events.emit("Photo was not uploaded: ${result.message}")
+                Resource.Loading -> Unit
+            }
+        }
+    }
 }
 
 data class MaintenanceUiState(
@@ -155,5 +171,7 @@ data class MaintenanceRequestUi(
     val statusKey: String,
     val createdAt: String,
     val resolvedAt: String,
-    val unitLabel: String
+    val unitLabel: String,
+    val events: List<com.tenantpro.app.data.model.MaintenanceEventItem>,
+    val photos: List<com.tenantpro.app.data.model.PrivatePhoto>
 )

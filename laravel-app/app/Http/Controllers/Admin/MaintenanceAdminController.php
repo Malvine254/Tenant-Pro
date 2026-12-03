@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\MaintenanceRequest;
 use App\Models\Property;
 use App\Models\User;
+use App\Services\MaintenanceWorkflowService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class MaintenanceAdminController extends Controller
@@ -32,7 +32,13 @@ class MaintenanceAdminController extends Controller
                 'unit.property',
                 fn ($property) => $property->where('landlord_id', $user->landlordAccountId())
             ))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->when($request->filled('status'), function ($q) use ($request) {
+                if ($request->input('status') === 'ACTIVE') {
+                    $q->whereIn('status', ['OPEN', 'IN_PROGRESS']);
+                } else {
+                    $q->where('status', $request->string('status'));
+                }
+            })
             ->when($request->filled('priority'), fn ($q) => $q->where('priority', $request->string('priority')))
             ->when($request->filled('property_id'), fn ($q) => $q->whereHas(
                 'unit',
@@ -70,14 +76,14 @@ class MaintenanceAdminController extends Controller
     public function show(MaintenanceRequest $maintenanceRequest)
     {
         $this->ensureManaged($maintenanceRequest, request()->user());
-        $maintenanceRequest->load(['unit.property', 'tenant', 'reportedBy', 'assignedTo']);
+        $maintenanceRequest->load(['unit.property', 'tenant', 'reportedBy', 'assignedTo', 'events', 'photos']);
         $caretakers = $this->managedCaretakers(request()->user())->orderBy('name')->get();
         $nextStatuses = self::TRANSITIONS[$maintenanceRequest->status] ?? [];
 
         return view('admin.maintenance.show', compact('maintenanceRequest', 'caretakers', 'nextStatuses'));
     }
 
-    public function assignCaretaker(Request $request, MaintenanceRequest $maintenanceRequest)
+    public function assignCaretaker(Request $request, MaintenanceRequest $maintenanceRequest, MaintenanceWorkflowService $workflow)
     {
         $this->ensureManaged($maintenanceRequest, $request->user());
         $data = $request->validate([
@@ -91,14 +97,14 @@ class MaintenanceAdminController extends Controller
             abort_unless($caretaker, 422, 'Select an active caretaker available to this account.');
         }
 
-        $maintenanceRequest->update(['assigned_to_id' => $data['assigned_to_id'] ?? null]);
+        $workflow->update($maintenanceRequest, ['assigned_to_id' => $data['assigned_to_id'] ?? null], $request->user());
 
         return back()->with('success', filled($data['assigned_to_id'] ?? null)
             ? 'Maintenance request assigned to the selected caretaker.'
             : 'Maintenance request assignment cleared.');
     }
 
-    public function updateStatus(Request $request, MaintenanceRequest $maintenanceRequest)
+    public function updateStatus(Request $request, MaintenanceRequest $maintenanceRequest, MaintenanceWorkflowService $workflow)
     {
         $this->ensureManaged($maintenanceRequest, $request->user());
         $data = $request->validate([
@@ -109,14 +115,12 @@ class MaintenanceAdminController extends Controller
 
         abort_unless(in_array($nextStatus, self::TRANSITIONS[$currentStatus] ?? [], true), 422, "A request cannot move from {$currentStatus} to {$nextStatus}.");
 
-        DB::transaction(function () use ($maintenanceRequest, $nextStatus) {
-            $maintenanceRequest->update([
+        $workflow->update($maintenanceRequest, [
                 'status' => $nextStatus,
                 'resolved_at' => in_array($nextStatus, ['RESOLVED', 'CLOSED'], true)
                     ? ($maintenanceRequest->resolved_at ?? now())
                     : null,
-            ]);
-        });
+            ], $request->user());
 
         return back()->with('success', 'Maintenance request status updated to '.str_replace('_', ' ', $nextStatus).'.');
     }

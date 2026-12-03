@@ -46,7 +46,7 @@
             <label for="maintenance-status">Status</label>
             <select id="maintenance-status" name="status">
                 <option value="">All statuses</option>
-                @foreach(['OPEN' => 'Open', 'IN_PROGRESS' => 'In progress', 'RESOLVED' => 'Resolved', 'CLOSED' => 'Closed'] as $value => $label)
+                @foreach(['ACTIVE' => 'Open or in progress', 'OPEN' => 'Open', 'IN_PROGRESS' => 'In progress', 'RESOLVED' => 'Resolved', 'CLOSED' => 'Closed'] as $value => $label)
                     <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
                 @endforeach
             </select>

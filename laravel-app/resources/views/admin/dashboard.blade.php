@@ -56,6 +56,8 @@
     .dashboard-welcome h1 { font-size:25px;line-height:1.2;letter-spacing:-.04em;color:#f8fafc;margin-bottom:5px; }
     .dashboard-welcome p { color:#94a3b8;font-size:13px;max-width:680px; }
     .dashboard-quick-actions { display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap; }
+    .attention-list { display:flex;flex-wrap:wrap;gap:10px; }
+    .attention-list a { flex:1 1 190px;min-height:44px;text-align:left; }
 
     .dashboard-tabs {
         display: flex;
@@ -352,6 +354,18 @@
     </div>
 
     <div id="overview-tab" class="dashboard-tab-panel ui-tab-panel active" role="tabpanel" aria-labelledby="overview-tab-button">
+        @if(!($isLandlord && !($landlordAccess['allowed'] ?? true)))
+            <section class="ops-panel" style="margin-bottom:16px;" aria-labelledby="attention-title">
+                <div class="ops-panel-head">
+                    <h2 id="attention-title" class="ops-panel-title">Needs attention</h2>
+                </div>
+                <div class="attention-list">
+                    <a class="btn btn-secondary" href="{{ route('admin.invoices.index', ['status' => 'OVERDUE']) }}">{{ $stats['overdue_invoices'] }} overdue invoices</a>
+                    <a class="btn btn-secondary" href="{{ route('admin.maintenance.index', ['priority' => 'URGENT', 'status' => 'ACTIVE']) }}">{{ $stats['urgent_maintenance'] }} active urgent repairs</a>
+                    <a class="btn btn-secondary" href="{{ route('admin.units.index') }}">{{ $stats['vacant_units'] }} unoccupied units - view units</a>
+                </div>
+            </section>
+        @endif
         @if($isSuperAdmin)
             <div class="ops-panel" style="margin-bottom:16px;">
                 <div class="ops-panel-head">

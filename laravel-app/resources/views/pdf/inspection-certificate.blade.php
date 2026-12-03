@@ -256,14 +256,15 @@
     <table class="signature-grid">
         <tr>
             <td class="sig-box" style="margin-right: 15px;">
-                <strong>Inspector Certification:</strong>
-                <div style="font-size: 11px; color:#64748B; margin-top: 4px;">I certify that the above condition report reflects the true state of the unit on the inspection date.</div>
-                <div class="sig-line">Signature: <strong>{{ $inspection->inspector_name }}</strong></div>
+                <strong>Recorded by:</strong>
+                <div style="font-size: 11px; color:#64748B; margin-top: 4px;">Condition recorded by the inspector.</div>
+                <div class="sig-line">Inspector: <strong>{{ $inspection->inspector_name }}</strong></div>
             </td>
             <td class="sig-box">
-                <strong>Tenant Acknowledgment:</strong>
-                <div style="font-size: 11px; color:#64748B; margin-top: 4px;">Tenant confirms key handover and unit condition noted above.</div>
-                <div class="sig-line">Signature: <strong>{{ $inspection->tenant?->name ?? 'Tenant Acknowledged' }}</strong></div>
+                <strong>Tenant response:</strong>
+                <div style="font-size: 11px; color:#64748B; margin-top: 4px;">{{ $inspection->tenant_response ? ucfirst(strtolower($inspection->tenant_response)) : 'No response recorded' }}</div>
+                @if($inspection->tenant_response_note)<div>{{ $inspection->tenant_response_note }}</div>@endif
+                @if($inspection->tenant_responded_at)<div>Recorded {{ $inspection->tenant_responded_at->format('d M Y, H:i') }}</div>@endif
             </td>
         </tr>
     </table>

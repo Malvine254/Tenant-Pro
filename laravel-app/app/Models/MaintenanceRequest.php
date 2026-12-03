@@ -20,4 +20,6 @@ class MaintenanceRequest extends Model
     public function unit() { return $this->belongsTo(Unit::class); }
     public function reportedBy() { return $this->belongsTo(User::class, 'reported_by_id'); }
     public function assignedTo() { return $this->belongsTo(User::class, 'assigned_to_id'); }
+    public function events() { return $this->hasMany(MaintenanceEvent::class)->orderBy('id'); }
+    public function photos() { return $this->hasMany(MaintenancePhoto::class)->orderBy('id'); }
 }

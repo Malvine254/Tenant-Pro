@@ -128,6 +128,7 @@ fun String.toStatusLabel(): String = when (this.uppercase()) {
     "CANCELLED" -> "Cancelled"
     "WAIVED"    -> "Waived"
     "IN_PROGRESS" -> "In Progress"
+    "PENDING_SYNC" -> "Waiting to sync"
     "WAITING_TENANT" -> "Waiting for Tenant"
     "PAYMENT_FAILED" -> "Payment Failed"
     else        -> this

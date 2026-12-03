@@ -91,9 +91,46 @@ data class MaintenanceRequestItem(
     @SerializedName("description") val description: String = "",
     @SerializedName("priority") val priority: String = "MEDIUM",
     @SerializedName("status") val status: String = "OPEN",
-    @SerializedName("createdAt") val createdAt: String = "",
-    @SerializedName("resolvedAt") val resolvedAt: String? = null,
-    @SerializedName("unit") val unit: UnitSummary? = null
+    @SerializedName(value = "createdAt", alternate = ["created_at"]) val createdAt: String = "",
+    @SerializedName(value = "resolvedAt", alternate = ["resolved_at"]) val resolvedAt: String? = null,
+    @SerializedName("unit") val unit: UnitSummary? = null,
+    @SerializedName("events") val events: List<MaintenanceEventItem> = emptyList(),
+    @SerializedName("photos") val photos: List<PrivatePhoto> = emptyList()
+)
+
+data class MaintenanceEventItem(
+    @SerializedName("description") val description: String = "",
+    @SerializedName(value = "createdAt", alternate = ["created_at"]) val createdAt: String = ""
+)
+
+data class PrivatePhoto(@SerializedName("id") val id: Long = 0)
+
+data class InspectionItem(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("type_label") val typeLabel: String = "",
+    @SerializedName("inspection_date") val date: String? = null,
+    @SerializedName("property_name") val propertyName: String? = null,
+    @SerializedName("unit_number") val unitNumber: String? = null,
+    @SerializedName("inspector_name") val inspectorName: String? = null,
+    @SerializedName("meter_reading_water") val water: String? = null,
+    @SerializedName("meter_reading_electricity") val electricity: String? = null,
+    @SerializedName("checklist_data") val checklist: List<InspectionChecklistItem>? = null,
+    @SerializedName("general_notes") val notes: String? = null,
+    @SerializedName("tenant_response") val response: String? = null,
+    @SerializedName("tenant_response_note") val responseNote: String? = null,
+    @SerializedName("photos") val photos: List<PrivatePhoto> = emptyList()
+)
+
+data class InspectionChecklistItem(
+    @SerializedName("category") val category: String? = null,
+    @SerializedName("item_name") val itemName: String? = null,
+    @SerializedName("condition") val condition: String? = null,
+    @SerializedName("notes") val notes: String? = null
+)
+
+data class InspectionResponseRequest(
+    @SerializedName("response") val response: String,
+    @SerializedName("note") val note: String? = null
 )
 
 data class CreateMaintenanceRequest(

@@ -13,6 +13,8 @@ import com.tenantpro.app.data.local.QueuedSupportAttachment
 import com.tenantpro.app.data.local.SafeResponseCache
 import com.tenantpro.app.data.model.CreateMaintenanceRequest
 import com.tenantpro.app.data.model.MaintenanceRequestItem
+import com.tenantpro.app.data.model.InspectionItem
+import com.tenantpro.app.data.model.InspectionResponseRequest
 import com.tenantpro.app.data.model.NotificationItem
 import com.tenantpro.app.data.model.SupportMessageDto
 import com.tenantpro.app.data.model.SupportMessageRequest
@@ -30,6 +32,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import java.time.Instant
 import java.util.UUID
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Singleton
 class TenantFeatureRepository @Inject constructor(
@@ -331,6 +336,60 @@ class TenantFeatureRepository @Inject constructor(
             }
         } catch (e: Exception) {
             queueMaintenanceRequest(request, title, description, priority, ApiErrorMapper.fromThrowable(e))
+        }
+    }
+
+    suspend fun uploadMaintenancePhoto(id: String, uri: Uri, context: Context): Resource<Unit> {
+        return try {
+            val payload = withContext(Dispatchers.IO) {
+                UploadPayloadResolver.fromUri(context, uri, "maintenance-photo")
+            } ?: return Resource.Error("Cannot open photo.")
+            if (!payload.mimeType.startsWith("image/") || payload.bytes.size > 5 * 1024 * 1024) {
+                return Resource.Error("Choose an image no larger than 5 MB.")
+            }
+            val part = MultipartBody.Part.createFormData(
+                "file", payload.fileName, payload.bytes.toRequestBody(payload.mimeType.toMediaTypeOrNull())
+            )
+            val response = api.uploadMaintenancePhoto(id, part)
+            if (response.isSuccessful) Resource.Success(Unit) else Resource.Error(ApiErrorMapper.fromResponse(response))
+        } catch (e: IOException) {
+            Resource.Error(ApiErrorMapper.fromThrowable(e))
+        } catch (e: SecurityException) {
+            Resource.Error("Cannot access the selected photo.")
+        }
+    }
+
+    suspend fun getInspections(): Resource<List<InspectionItem>> = try {
+        val response = api.getInspections()
+        if (!response.isSuccessful) Resource.Error(ApiErrorMapper.fromResponse(response))
+        else response.body()?.let { Resource.Success(it) } ?: Resource.Error("Inspection response was empty.")
+    } catch (e: IOException) {
+        Resource.Error(ApiErrorMapper.fromThrowable(e))
+    }
+
+    suspend fun respondToInspection(id: String, responseValue: String, note: String?): Resource<InspectionItem> = try {
+        val response = api.respondToInspection(id, InspectionResponseRequest(responseValue, note))
+        if (!response.isSuccessful) Resource.Error(ApiErrorMapper.fromResponse(response))
+        else response.body()?.let { Resource.Success(it) } ?: Resource.Error("Inspection response was empty.")
+    } catch (e: IOException) {
+        Resource.Error(ApiErrorMapper.fromThrowable(e))
+    }
+
+    suspend fun getPrivatePhoto(id: String, photoId: Long, inspection: Boolean): Resource<ByteArray> {
+        return try {
+            val response = if (inspection) api.getInspectionPhoto(id, photoId) else api.getMaintenancePhoto(id, photoId)
+            if (!response.isSuccessful) Resource.Error(ApiErrorMapper.fromResponse(response))
+            else {
+                val body = response.body() ?: return Resource.Error("Photo response was empty.")
+                if (body.contentLength() > 5L * 1024 * 1024) {
+                    body.close()
+                    Resource.Error("Photo is too large to display.")
+                } else {
+                    Resource.Success(withContext(Dispatchers.IO) { body.use { it.bytes() } })
+                }
+            }
+        } catch (e: IOException) {
+            Resource.Error(ApiErrorMapper.fromThrowable(e))
         }
     }
 

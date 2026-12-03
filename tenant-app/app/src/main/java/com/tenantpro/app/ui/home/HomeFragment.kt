@@ -37,6 +37,7 @@ import com.tenantpro.app.utils.visible
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -77,6 +78,9 @@ class HomeFragment : Fragment() {
 
         binding.tvTotalDue.setOnClickListener { openInvoices(openOnly = true) }
         binding.tvBillCount.setOnClickListener { openInvoices(openOnly = true) }
+        binding.tvOfflineBanner.setOnClickListener {
+            if (viewModel.summaryState.value is Resource.Error) viewModel.loadSummary(forceRefresh = true)
+        }
 
         observeOfflineBanner()
 
@@ -91,7 +95,23 @@ class HomeFragment : Fragment() {
                         }
                         is Resource.Success -> {
                             binding.progressBar.gone()
+                            if (state.fromCache) {
+                                binding.tvOfflineBanner.text = getString(R.string.home_cached_data)
+                                binding.tvOfflineBanner.visible()
+                            } else if (!viewModel.isOffline.value) {
+                                binding.tvOfflineBanner.gone()
+                            }
                             val s = state.data
+                            val updatedAt = s.billsUpdatedAt
+                            if (updatedAt != null) {
+                                binding.tvBillsUpdated.text = getString(
+                                    R.string.home_bills_updated,
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(updatedAt))
+                                )
+                                binding.tvBillsUpdated.visible()
+                            } else {
+                                binding.tvBillsUpdated.gone()
+                            }
 
                             binding.tvUserName.text = "Hi, ${s.userName}"
                             binding.tvCurrentMonth.text = s.currentMonth
@@ -150,6 +170,9 @@ class HomeFragment : Fragment() {
                         }
                         is Resource.Error -> {
                             binding.progressBar.gone()
+                            binding.btnPayAll.isEnabled = false
+                            binding.tvOfflineBanner.text = getString(R.string.home_load_error, state.message)
+                            binding.tvOfflineBanner.visible()
                         }
                     }
                 }
@@ -360,6 +383,10 @@ class HomeFragment : Fragment() {
             putStringArrayList("invoiceIds", ArrayList(bills.map { it.id }))
             putString("invoiceLabel", label)
             putFloat("remainingAmount", total.toFloat())
+            putString("invoiceBreakdown", bills.joinToString("\n") { bill ->
+                listOfNotNull(bill.billingType.toBillingLabel(), bill.period).joinToString(" - ") +
+                    ": ${bill.balance.toKes()}"
+            })
         })
     }
 
@@ -466,8 +493,16 @@ class HomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.isOffline.collect { offline ->
-                    if (offline) binding.tvOfflineBanner.visible()
-                    else binding.tvOfflineBanner.gone()
+                    val summary = viewModel.summaryState.value
+                    if (summary is Resource.Error) {
+                        binding.tvOfflineBanner.text = getString(R.string.home_load_error, summary.message)
+                        binding.tvOfflineBanner.visible()
+                    } else if (offline) {
+                        binding.tvOfflineBanner.text = getString(R.string.home_offline_data)
+                        binding.tvOfflineBanner.visible()
+                    } else if (summary is Resource.Success && !summary.fromCache) {
+                        binding.tvOfflineBanner.gone()
+                    }
                 }
             }
         }

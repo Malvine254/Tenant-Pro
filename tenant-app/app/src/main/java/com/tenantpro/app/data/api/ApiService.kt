@@ -11,6 +11,9 @@ import com.google.gson.JsonElement
 import com.tenantpro.app.data.model.AcceptInvitationRequest
 import com.tenantpro.app.data.model.CreateMaintenanceRequest
 import com.tenantpro.app.data.model.MaintenanceRequestItem
+import com.tenantpro.app.data.model.InspectionItem
+import com.tenantpro.app.data.model.InspectionResponseRequest
+import com.tenantpro.app.data.model.PrivatePhoto
 import com.tenantpro.app.data.model.MessageResponse
 import com.tenantpro.app.data.model.NotificationItem
 import com.tenantpro.app.data.model.Payment
@@ -30,6 +33,7 @@ import com.tenantpro.app.data.model.UserProfile
 import com.tenantpro.app.data.model.VerifyEmailOtpRequest
 import com.tenantpro.app.data.model.VerifyOtpRequest
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -204,4 +208,20 @@ interface ApiService {
 
     @POST("maintenance")
     suspend fun createMaintenanceRequest(@Body body: CreateMaintenanceRequest): Response<MaintenanceRequestItem>
+
+    @Multipart
+    @POST("maintenance/{id}/photos")
+    suspend fun uploadMaintenancePhoto(@Path("id") id: String, @Part file: MultipartBody.Part): Response<PrivatePhoto>
+
+    @GET("maintenance/{id}/photos/{photoId}")
+    suspend fun getMaintenancePhoto(@Path("id") id: String, @Path("photoId") photoId: Long): Response<ResponseBody>
+
+    @GET("inspections")
+    suspend fun getInspections(): Response<List<InspectionItem>>
+
+    @POST("inspections/{id}/response")
+    suspend fun respondToInspection(@Path("id") id: String, @Body body: InspectionResponseRequest): Response<InspectionItem>
+
+    @GET("inspections/{id}/photos/{photoId}")
+    suspend fun getInspectionPhoto(@Path("id") id: String, @Path("photoId") photoId: Long): Response<ResponseBody>
 }

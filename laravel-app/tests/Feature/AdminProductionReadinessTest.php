@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\AdminAuditLog;
+use App\Models\MaintenanceRequest;
 use App\Models\Notification;
+use App\Models\Property;
 use App\Models\Role;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -121,6 +124,56 @@ class AdminProductionReadinessTest extends TestCase
         $this->actingAs($admin)
             ->patch(route('admin.notifications.read', $otherNotification))
             ->assertForbidden();
+    }
+
+    public function test_dashboard_links_to_active_urgent_repairs(): void
+    {
+        $admin = $this->userWithRole('ADMIN', [
+            'first_name' => 'Ready',
+            'last_name' => 'Admin',
+            'phone_number' => '254712345678',
+        ]);
+        $property = Property::create([
+            'landlord_id' => $admin->id,
+            'name' => 'Test Apartments',
+            'address_line' => '1 Test Road',
+            'city' => 'Nairobi',
+        ]);
+        $unit = Unit::create([
+            'property_id' => $property->id,
+            'unit_number' => 'A1',
+            'rent_amount' => 10000,
+            'status' => 'OCCUPIED',
+        ]);
+        foreach ([
+            ['Active leak', 'URGENT', 'OPEN'],
+            ['Active electrical issue', 'URGENT', 'IN_PROGRESS'],
+            ['Resolved leak', 'URGENT', 'RESOLVED'],
+            ['Routine repair', 'LOW', 'OPEN'],
+        ] as [$title, $priority, $status]) {
+            MaintenanceRequest::create([
+                'tenant_id' => $admin->id,
+                'unit_id' => $unit->id,
+                'reported_by_id' => $admin->id,
+                'title' => $title,
+                'description' => 'Test request',
+                'priority' => $priority,
+                'status' => $status,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('2 active urgent repairs');
+
+        $this->actingAs($admin)->get(route('admin.maintenance.index', [
+            'status' => 'ACTIVE',
+            'priority' => 'URGENT',
+        ]))->assertOk()
+            ->assertSee('Active leak')
+            ->assertSee('Active electrical issue')
+            ->assertDontSee('Resolved leak')
+            ->assertDontSee('Routine repair');
     }
 
     private function userWithRole(string $roleName, array $attributes = []): User

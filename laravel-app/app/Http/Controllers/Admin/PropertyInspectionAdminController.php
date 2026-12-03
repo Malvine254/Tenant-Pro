@@ -9,6 +9,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\PdfService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class PropertyInspectionAdminController extends Controller
 {
@@ -34,7 +36,7 @@ class PropertyInspectionAdminController extends Controller
         $isLandlord = $user?->role?->name === 'LANDLORD';
         $landlordId = $user->landlordAccountId();
 
-        $properties = Property::with(['units.tenant.user'])
+        $properties = Property::with(['units.tenant.user', 'units.tenancies.user'])
             ->when($isLandlord, fn ($q) => $q->where('landlord_id', $landlordId))
             ->orderBy('name')
             ->get();
@@ -62,14 +64,21 @@ class PropertyInspectionAdminController extends Controller
             'items.*.item_name' => 'required|string|max:150',
             'items.*.condition' => 'required|in:GOOD,FAIR,DAMAGED',
             'items.*.notes' => 'nullable|string|max:255',
+            'photos' => 'nullable|array|max:10',
+            'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         if ($isLandlord) {
             Property::where('id', $data['property_id'])->where('landlord_id', $user->landlordAccountId())->firstOrFail();
         }
 
-        $unit = Unit::with('tenant.user')->where('id', $data['unit_id'])->firstOrFail();
-        $tenantId = $data['tenant_id'] ?? $unit->tenant?->user_id;
+        $unit = Unit::where('id', $data['unit_id'])->firstOrFail();
+        abort_unless($unit->property_id === $data['property_id'], 422, 'The selected unit does not belong to this property.');
+        $tenantId = $data['tenant_id'] ?? \App\Models\Tenant::where('unit_id', $unit->id)
+            ->where('is_active', true)->latest('move_in_date')->value('user_id');
+        if ($tenantId) {
+            abort_unless(\App\Models\Tenant::where('unit_id', $unit->id)->where('user_id', $tenantId)->exists(), 422, 'The selected tenant is not associated with this unit.');
+        }
 
         $checklist = [];
         if (! empty($data['items'])) {
@@ -99,7 +108,7 @@ class PropertyInspectionAdminController extends Controller
             ];
         }
 
-        $inspection = PropertyInspection::create([
+        $attributes = [
             'property_id' => $data['property_id'],
             'unit_id' => $data['unit_id'],
             'tenant_id' => $tenantId,
@@ -111,7 +120,25 @@ class PropertyInspectionAdminController extends Controller
             'meter_reading_electricity' => $data['meter_reading_electricity'] ?? null,
             'checklist_data' => $checklist,
             'general_notes' => $data['general_notes'] ?? null,
-        ]);
+        ];
+        $paths = [];
+        try {
+            $inspection = DB::transaction(function () use ($attributes, $request, &$paths) {
+                $inspection = PropertyInspection::create($attributes);
+                foreach ($request->file('photos', []) as $file) {
+                    $path = $file->store('inspection-photos', 'local');
+                    if (! $path) {
+                        throw new \RuntimeException('Could not save an inspection photo.');
+                    }
+                    $paths[] = $path;
+                    $inspection->photos()->create(['path' => $path]);
+                }
+                return $inspection;
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($paths);
+            throw $e;
+        }
 
         return redirect()->route('admin.inspections.show', $inspection)->with('success', 'Condition inspection recorded successfully.');
     }
@@ -123,7 +150,7 @@ class PropertyInspectionAdminController extends Controller
             abort_if($inspection->property?->landlord_id !== $user->landlordAccountId(), 403);
         }
 
-        $inspection->load(['property', 'unit', 'tenant']);
+        $inspection->load(['property', 'unit', 'tenant', 'photos']);
         return view('admin.inspections.show', compact('inspection'));
     }
 

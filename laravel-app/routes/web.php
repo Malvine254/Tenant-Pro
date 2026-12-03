@@ -21,6 +21,8 @@ use App\Http\Controllers\Admin\SupportChatAdminController;
 use App\Http\Controllers\Admin\TenantAdminController;
 use App\Http\Controllers\DownloadsController;
 use App\Http\Controllers\InvitationAcceptanceController;
+use App\Http\Controllers\InspectionController;
+use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\TenantMarketplace\MarketplaceController;
 use App\Http\Controllers\TenantMarketplace\DiscoveryController;
 use App\Http\Controllers\TenantMarketplace\ListingReportController;
@@ -140,6 +142,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin.security')->group(func
         Route::patch('/tenants/{tenant}/unassign', [TenantAdminController::class, 'unassign'])->name('tenants.unassign');
         Route::get('/maintenance', [MaintenanceAdminController::class, 'index'])->name('maintenance.index');
         Route::get('/maintenance/{maintenanceRequest}', [MaintenanceAdminController::class, 'show'])->name('maintenance.show');
+        Route::get('/maintenance/{maintenanceRequest}/photos/{photo}', [MaintenanceRequestController::class, 'photo'])->name('maintenance.photo');
         Route::patch('/maintenance/{maintenanceRequest}/assign', [MaintenanceAdminController::class, 'assignCaretaker'])->name('maintenance.assign');
         Route::patch('/maintenance/{maintenanceRequest}/status', [MaintenanceAdminController::class, 'updateStatus'])->name('maintenance.status');
         Route::get('/invitations', [InvitationAdminController::class, 'index'])->name('invitations.index');
@@ -164,6 +167,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin.security')->group(func
         Route::post('/inspections', [PropertyInspectionAdminController::class, 'store'])->name('inspections.store');
         Route::get('/inspections/{inspection}', [PropertyInspectionAdminController::class, 'show'])->name('inspections.show');
         Route::get('/inspections/{inspection}/pdf', [PropertyInspectionAdminController::class, 'pdf'])->name('inspections.pdf');
+        Route::get('/inspections/{inspection}/photos/{photo}', [InspectionController::class, 'photo'])->name('inspections.photo');
         Route::get('/notifications', [NotificationAdminController::class, 'index'])->name('notifications.index');
         Route::get('/notifications/summary', [NotificationAdminController::class, 'summary'])->name('notifications.summary');
         Route::patch('/notifications/read-all', [NotificationAdminController::class, 'markAllRead'])->name('notifications.read-all');

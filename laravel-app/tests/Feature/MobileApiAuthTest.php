@@ -73,6 +73,9 @@ class MobileApiAuthTest extends TestCase
             ['GET', 'api/support/messages'], ['POST', 'api/support/messages'],
             ['POST', 'api/support/upload'], ['GET', 'api/maintenance'],
             ['POST', 'api/maintenance'],
+            ['POST', 'api/maintenance/{}/photos'], ['GET', 'api/maintenance/{}/photos/{}'],
+            ['GET', 'api/inspections'], ['POST', 'api/inspections/{}/response'],
+            ['GET', 'api/inspections/{}/photos/{}'],
         ];
 
         $registered = collect(Route::getRoutes()->getRoutes())->flatMap(function ($route) {

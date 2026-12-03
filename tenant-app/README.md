@@ -12,6 +12,14 @@ Kotlin + MVVM tenant-facing mobile app for managing invoices and M-Pesa payments
 | **My Invoices** | List of all invoices for the authenticated tenant (pull-to-refresh) |
 | **Pay via M-Pesa** | Triggers STK Push; optionally enter a partial amount |
 | **Payment History** | Per-invoice payment records with M-Pesa receipt numbers |
+| **Maintenance** | Submit requests, review activity, and add or view private photos when online |
+| **Inspections** | Review move-in and move-out records, photos and meter readings; accept or dispute a record |
+
+Maintenance requests can be queued offline. Once a queued request has synced, open
+its activity screen to add photos; photo uploads and inspection responses require
+an internet connection. Inspection responses cannot be changed in the app after
+submission. Deploy the corresponding Laravel backend changes and run `php artisan migrate`
+before using these workflows.
 
 ## Architecture
 

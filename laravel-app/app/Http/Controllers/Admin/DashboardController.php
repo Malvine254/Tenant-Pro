@@ -73,6 +73,7 @@ class DashboardController extends Controller
             'paid_invoices' => (clone $invoicesQuery)->where('status', 'PAID')->count(),
             'overdue_invoices' => (clone $invoicesQuery)->where('status', 'OVERDUE')->count(),
             'open_maintenance' => (clone $maintenanceQuery)->whereIn('status', ['OPEN', 'IN_PROGRESS'])->count(),
+            'urgent_maintenance' => (clone $maintenanceQuery)->whereIn('status', ['OPEN', 'IN_PROGRESS'])->where('priority', 'URGENT')->count(),
             'pending_invites' => (clone $invitationsQuery)->where('status', 'PENDING')->count(),
             'pending_landlord_invites' => $isLandlord ? null : (clone $invitationsQuery)->where('invite_type', 'LANDLORD')->where('status', 'PENDING')->count(),
             'pending_tenant_invites' => (clone $invitationsQuery)->where('invite_type', 'TENANT')->where('status', 'PENDING')->count(),

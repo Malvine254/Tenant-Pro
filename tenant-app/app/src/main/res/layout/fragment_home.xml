@@ -22,13 +22,14 @@
                 android:id="@+id/tvOfflineBanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="#FF9800"
+                android:background="@color/warning_surface"
                 android:gravity="center"
+                android:minHeight="48dp"
                 android:paddingVertical="8dp"
                 android:paddingHorizontal="16dp"
                 android:text="Offline — showing cached data"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
+                android:textColor="@color/on_surface"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -176,6 +177,15 @@
                                     android:textColor="@color/on_surface_variant"
                                     android:textSize="13sp"
                                     android:layout_marginTop="2dp" />
+
+                                <TextView
+                                    android:id="@+id/tvBillsUpdated"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:textColor="@color/on_surface_variant"
+                                    android:textSize="12sp"
+                                    android:visibility="gone" />
                             </LinearLayout>
 
                             <com.google.android.material.button.MaterialButton
@@ -188,6 +198,14 @@
                                 android:layout_marginStart="12dp" />
 
                         </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/home_pay_all_scope"
+                            android:textColor="@color/on_surface_variant"
+                            android:textSize="12sp" />
 
                         <!-- Outstanding balance divider row -->
                         <View

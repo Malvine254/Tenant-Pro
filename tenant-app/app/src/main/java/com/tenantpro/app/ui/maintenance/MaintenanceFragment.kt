@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -23,8 +24,12 @@ import com.tenantpro.app.utils.gone
 import com.tenantpro.app.utils.showErrorSnackbar
 import com.tenantpro.app.utils.showSuccessSnackbar
 import com.tenantpro.app.utils.visible
+import com.tenantpro.app.utils.showPrivatePhotos
+import com.tenantpro.app.utils.toDisplayDate
+import com.tenantpro.app.data.repository.TenantFeatureRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MaintenanceFragment : Fragment() {
@@ -32,6 +37,15 @@ class MaintenanceFragment : Fragment() {
     private var _binding: FragmentMaintenanceBinding? = null
     private val binding get() = _binding!!
     private val viewModel: MaintenanceViewModel by viewModels()
+    @Inject lateinit var repository: TenantFeatureRepository
+    private var photoRequestId: String? = null
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val requestId = photoRequestId
+        if (uri != null && requestId != null) {
+            viewModel.uploadPhoto(requestId, uri, requireContext().applicationContext)
+        }
+        photoRequestId = null
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -44,6 +58,7 @@ class MaintenanceFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        photoRequestId = savedInstanceState?.getString("photoRequestId")
 
         binding.btnCreateMaintenance.setOnClickListener { showCreateRequestDialog() }
 
@@ -61,7 +76,9 @@ class MaintenanceFragment : Fragment() {
                 }
                 launch {
                     viewModel.events.collect { msg ->
-                        if (msg.contains("submitted", ignoreCase = true)) {
+                        if (msg.contains("submitted", ignoreCase = true) ||
+                            msg.startsWith("Saved offline") || msg == "Photo uploaded"
+                        ) {
                             showSuccessSnackbar(msg)
                         } else {
                             showErrorSnackbar(msg)
@@ -114,8 +131,38 @@ class MaintenanceFragment : Fragment() {
                 }
             }
 
+            card.findViewById<View>(R.id.btnMaintenanceDetails).setOnClickListener {
+                showRequestDetails(request)
+            }
             binding.llMaintenanceRequests.addView(card)
         }
+    }
+
+    private fun showRequestDetails(request: MaintenanceRequestUi) {
+        val activity = if (request.statusKey == "PENDING_SYNC") {
+            "Saved offline. This request must sync before photos can be added."
+        } else if (request.events.isEmpty()) {
+            "Submitted ${request.createdAt}. No updates recorded yet."
+        } else request.events.joinToString("\n") { "${it.createdAt.toDisplayDate()} · ${it.description}" }
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(request.title)
+            .setMessage("$activity\n\n${request.photos.size} photo(s)")
+            .setPositiveButton("Close", null)
+            .setNeutralButton("View photos") { _, _ ->
+                showPrivatePhotos(repository, request.id, request.photos, inspection = false)
+            }
+        if (request.statusKey != "PENDING_SYNC") {
+            dialog.setNegativeButton("Add photo") { _, _ ->
+                photoRequestId = request.id
+                photoPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+            }
+        }
+        dialog.show()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("photoRequestId", photoRequestId)
     }
 
     private fun showCreateRequestDialog() {
@@ -171,6 +218,10 @@ class MaintenanceFragment : Fragment() {
         container.addView(titleInput)
         container.addView(priorityInput)
         container.addView(descriptionInput)
+        container.addView(TextView(requireContext()).apply {
+            text = "After submitting, open Activity and photos to add images. Queued requests must sync first."
+            setPadding(0, topPadding, 0, 0)
+        })
 
         MaterialAlertDialogBuilder(requireContext(), R.style.Theme_TenantPro_Dialog_Form)
             .setTitle(R.string.maintenance_new_request)

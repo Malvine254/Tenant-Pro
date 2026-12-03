@@ -63,7 +63,8 @@ data class HomeSummary(
     val thisMonthBills: List<BillItem>,
     val allOutstandingBills: List<BillItem>,
     val totalDueThisMonth: Double,
-    val currentMonth: String
+    val currentMonth: String,
+    val billsUpdatedAt: Long?
 )
 
 @HiltViewModel
@@ -354,7 +355,8 @@ class HomeViewModel @Inject constructor(
                             thisMonthBills     = billItems,
                             allOutstandingBills = allOutstandingBills,
                             totalDueThisMonth  = totalDueThisMonth,
-                            currentMonth       = currentMonth
+                            currentMonth       = currentMonth,
+                            billsUpdatedAt     = result.retrievedAtMillis
                         ),
                         fromCache = result.fromCache || profileFromCache
                     )
@@ -363,28 +365,7 @@ class HomeViewModel @Inject constructor(
                     if (silent && previousSummary != null) {
                         // Keep the last successfully rendered dashboard when a
                         // background reconciliation cannot reach the server.
-                        _summaryState.value = previousSummary
-                    } else if (rentalLabel.isNotBlank()) {
-                        _summaryState.value = Resource.Success(
-                            HomeSummary(
-                                userName = userName,
-                                propertyUnit = rentalLabel,
-                                propertyName = propertyName,
-                                unitName = unitName,
-                                rentAmount = rentAmount,
-                                units = profileUnits,
-                                outstandingBalance = 0.0,
-                                pendingCount = 0,
-                                overdueCount = 0,
-                                paidAmount = 0.0,
-                                recentInvoices = emptyList(),
-                                monthlyTrend = buildMonthlyTrend(emptyList()),
-                                thisMonthBills = emptyList(),
-                                allOutstandingBills = emptyList(),
-                                totalDueThisMonth = 0.0,
-                                currentMonth = currentMonth
-                            )
-                        )
+                        _summaryState.value = Resource.Success(previousSummary.data, fromCache = true)
                     } else {
                         _summaryState.value = Resource.Error(result.message)
                     }

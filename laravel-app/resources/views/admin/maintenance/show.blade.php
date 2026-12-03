@@ -2,6 +2,10 @@
 @section('page-title', 'Maintenance request')
 
 @section('content')
+<style>
+    .maintenance-detail-grid { display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,.8fr);gap:16px; }
+    @media (max-width: 720px) { .maintenance-detail-grid { grid-template-columns:1fr; } }
+</style>
 <div class="admin-page-header">
     <div>
         <p style="margin-bottom:5px;"><a href="{{ route('admin.maintenance.index') }}">Maintenance requests</a> / Request details</p>
@@ -21,11 +25,27 @@
 @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert-error">{{ $errors->first() }}</div>@endif
 
-<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,.8fr);gap:16px;">
+<div class="maintenance-detail-grid">
     <div class="card">
         <div class="section-heading">Request details</div>
         <h3 style="font-size:18px;margin-bottom:12px;">{{ $maintenanceRequest->title }}</h3>
         <p style="white-space:pre-wrap;color:#cbd5e1;line-height:1.7;">{{ $maintenanceRequest->description }}</p>
+        @if($maintenanceRequest->photos->isNotEmpty())
+            <div class="section-heading" style="margin-top:20px;">Photos</div>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;">
+                @foreach($maintenanceRequest->photos as $photo)
+                    <a href="{{ route('admin.maintenance.photo', [$maintenanceRequest, $photo]) }}" target="_blank" rel="noopener">
+                        <img src="{{ route('admin.maintenance.photo', [$maintenanceRequest, $photo]) }}" alt="Maintenance photo {{ $loop->iteration }}" style="width:140px;height:110px;object-fit:cover;border-radius:8px;">
+                    </a>
+                @endforeach
+            </div>
+        @endif
+        <div class="section-heading" style="margin-top:20px;">Activity</div>
+        @forelse($maintenanceRequest->events as $event)
+            <p>{{ $event->created_at?->format('d M Y, H:i') }} · {{ $event->description }}</p>
+        @empty
+            <p class="muted">Submitted {{ $maintenanceRequest->created_at?->format('d M Y, H:i') }}. No recorded updates yet.</p>
+        @endforelse
         <div class="metric-row" style="margin-top:20px;margin-bottom:0;">
             <div class="metric-card"><span>Reported by</span><strong style="font-size:15px;">{{ $maintenanceRequest->reportedBy?->name ?? 'Tenant' }}</strong></div>
             <div class="metric-card"><span>Submitted</span><strong style="font-size:15px;">{{ $maintenanceRequest->created_at?->format('d M Y, H:i') ?? '—' }}</strong></div>

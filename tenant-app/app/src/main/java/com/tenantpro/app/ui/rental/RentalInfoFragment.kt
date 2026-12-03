@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.EditText
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -23,6 +24,11 @@ import com.tenantpro.app.utils.PdfDownloadHelper
 import com.tenantpro.app.utils.showErrorSnackbar
 import com.tenantpro.app.utils.showSuccessSnackbar
 import com.tenantpro.app.utils.toAbsoluteAssetUrl
+import com.tenantpro.app.utils.toDisplayDate
+import com.tenantpro.app.utils.showPrivatePhotos
+import com.tenantpro.app.utils.Resource
+import com.tenantpro.app.data.model.InspectionItem
+import com.tenantpro.app.data.repository.TenantFeatureRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -41,6 +47,7 @@ class RentalInfoFragment : Fragment() {
 
     @Inject
     lateinit var pdfDownloadHelper: PdfDownloadHelper
+    @Inject lateinit var tenantFeatures: TenantFeatureRepository
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -61,6 +68,7 @@ class RentalInfoFragment : Fragment() {
         binding.cardRentalHelp.setOnClickListener {
             findNavController().navigate(R.id.queriesFragment)
         }
+        binding.btnInspections.setOnClickListener { loadInspections() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -86,6 +94,106 @@ class RentalInfoFragment : Fragment() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun loadInspections() {
+        binding.btnInspections.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val result = tenantFeatures.getInspections()) {
+                is Resource.Success -> {
+                    if (result.data.isEmpty()) {
+                        MaterialAlertDialogBuilder(requireContext()).setTitle("Inspection records")
+                            .setMessage("No inspection records have been shared with you.")
+                            .setPositiveButton("Close", null).show()
+                    } else {
+                        val labels = result.data.map {
+                            "${it.typeLabel} · ${it.propertyName.orEmpty()} · Unit ${it.unitNumber.orEmpty()} · ${it.date.toDisplayDate()}"
+                        }.toTypedArray()
+                        MaterialAlertDialogBuilder(requireContext()).setTitle("Inspection records")
+                            .setItems(labels) { _, index -> showInspection(result.data[index]) }
+                            .setNegativeButton("Close", null).show()
+                    }
+                }
+                is Resource.Error -> showErrorSnackbar(result.message, "Retry") { loadInspections() }
+                Resource.Loading -> Unit
+            }
+            binding.btnInspections.isEnabled = true
+        }
+    }
+
+    private fun showInspection(item: InspectionItem) {
+        val details = buildString {
+            appendLine("${item.propertyName.orEmpty()} · Unit ${item.unitNumber.orEmpty()}")
+            appendLine("Date: ${item.date.toDisplayDate()}")
+            appendLine("Inspector: ${item.inspectorName ?: "Not recorded"}")
+            appendLine("Water: ${item.water ?: "Not recorded"}")
+            appendLine("Electricity: ${item.electricity ?: "Not recorded"}")
+            appendLine()
+            item.checklist.orEmpty().forEach { entry ->
+                appendLine("${entry.category.orEmpty()} · ${entry.itemName.orEmpty()}: ${entry.condition.orEmpty()}")
+                if (!entry.notes.isNullOrBlank()) appendLine(entry.notes)
+            }
+            if (!item.notes.isNullOrBlank()) appendLine("\nNotes: ${item.notes}")
+            appendLine("\nYour response: ${item.response ?: "Awaiting response"}")
+            if (!item.responseNote.isNullOrBlank()) appendLine(item.responseNote)
+        }
+        val dialog = MaterialAlertDialogBuilder(requireContext()).setTitle(item.typeLabel).setMessage(details)
+        if (item.response == null) {
+            dialog.setPositiveButton("Accept") { _, _ ->
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Accept inspection?")
+                    .setMessage("Confirm that you agree with this condition record. Your response cannot be changed here.")
+                    .setPositiveButton("Accept") { _, _ -> respondToInspection(item.id, "ACCEPTED", null) }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            dialog.setNeutralButton("Dispute") { _, _ -> showDispute(item) }
+        } else {
+            dialog.setPositiveButton("Close", null)
+        }
+        if (item.photos.isNotEmpty()) {
+            dialog.setNegativeButton("View photos") { _, _ ->
+                showPrivatePhotos(tenantFeatures, item.id, item.photos, inspection = true)
+            }
+        } else {
+            dialog.setNegativeButton("Close", null)
+        }
+        dialog.show()
+    }
+
+    private fun showDispute(item: InspectionItem) {
+        val note = EditText(requireContext()).apply {
+            hint = "Describe what you disagree with"
+            minLines = 3
+            maxLines = 6
+        }
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Dispute inspection").setView(note)
+            .setPositiveButton("Submit dispute", null).setNegativeButton("Cancel", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = note.text.toString().trim()
+                if (value.isBlank()) {
+                    note.error = "Please explain the dispute"
+                } else {
+                    dialog.dismiss()
+                    respondToInspection(item.id, "DISPUTED", value)
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun respondToInspection(id: String, response: String, note: String?) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val result = tenantFeatures.respondToInspection(id, response, note)) {
+                is Resource.Success -> {
+                    showSuccessSnackbar("Inspection response recorded")
+                    showInspection(result.data)
+                }
+                is Resource.Error -> showErrorSnackbar(result.message)
+                Resource.Loading -> Unit
             }
         }
     }

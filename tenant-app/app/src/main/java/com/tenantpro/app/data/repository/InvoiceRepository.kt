@@ -22,15 +22,10 @@ class InvoiceRepository @Inject constructor(
     private val gson = Gson()
     private val invoiceListType = object : TypeToken<List<Invoice>>() {}.type
 
-    /**
-     * Backend-only invoice fetch.
-     *  • On success → returns fresh server data.
-     *  • On failure → returns an error and does not serve stale local cache.
-     */
     suspend fun getInvoices(forceRefresh: Boolean = false): Resource<List<Invoice>> {
         if (!forceRefresh) {
             cachedInvoices(CachePolicy.SHORT_LIVED_MS)?.let {
-                return Resource.Success(it, fromCache = true)
+                return it
             }
         }
         return try {
@@ -39,24 +34,22 @@ class InvoiceRepository @Inject constructor(
                 val payload = response.body()
                 val invoices = parseInvoices(payload)
                 payload?.let { cache.write(CacheKeys.INVOICES, it.toString()) }
-                Resource.Success(invoices)
+                Resource.Success(invoices, retrievedAtMillis = System.currentTimeMillis())
             } else {
-                cachedInvoices(CachePolicy.OFFLINE_MAX_AGE_MS)?.let {
-                    Resource.Success(it, fromCache = true)
-                } ?: Resource.Error(ApiErrorMapper.fromResponse(response))
+                cachedInvoices(CachePolicy.OFFLINE_MAX_AGE_MS) ?: Resource.Error(ApiErrorMapper.fromResponse(response))
             }
         } catch (e: Exception) {
-            cachedInvoices(CachePolicy.OFFLINE_MAX_AGE_MS)?.let {
-                Resource.Success(it, fromCache = true)
-            } ?: Resource.Error(ApiErrorMapper.fromThrowable(e))
+            cachedInvoices(CachePolicy.OFFLINE_MAX_AGE_MS) ?: Resource.Error(ApiErrorMapper.fromThrowable(e))
         }
     }
 
     suspend fun invalidateCache() = cache.remove(CacheKeys.INVOICES)
 
-    private suspend fun cachedInvoices(maxAgeMillis: Long?): List<Invoice>? =
-        cache.read(CacheKeys.INVOICES, maxAgeMillis)?.let { payload ->
-            runCatching { parseInvoices(com.google.gson.JsonParser.parseString(payload)) }.getOrNull()
+    private suspend fun cachedInvoices(maxAgeMillis: Long?): Resource.Success<List<Invoice>>? =
+        cache.readWithTimestamp(CacheKeys.INVOICES, maxAgeMillis)?.let { entry ->
+            runCatching { parseInvoices(com.google.gson.JsonParser.parseString(entry.payload)) }
+                .getOrNull()
+                ?.let { Resource.Success(it, fromCache = true, retrievedAtMillis = entry.updatedAt) }
         }
 
     private fun parseInvoices(payload: JsonElement?): List<Invoice> {

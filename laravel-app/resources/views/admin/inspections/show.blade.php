@@ -15,6 +15,21 @@
 </div>
 
 <div class="card" style="margin-bottom: 20px;">
+    <div class="section-heading">Tenant response</div>
+    <p>{{ $inspection->tenant_response ? ucfirst(strtolower($inspection->tenant_response)) : ($inspection->tenant_id ? 'Awaiting tenant response' : 'No tenant linked to this inspection') }}
+        @if($inspection->tenant_responded_at) · {{ $inspection->tenant_responded_at->format('d M Y, H:i') }} @endif
+    </p>
+    @if($inspection->tenant_response_note)<p style="white-space:pre-wrap;">{{ $inspection->tenant_response_note }}</p>@endif
+    @if($inspection->photos->isNotEmpty())
+        <div class="section-heading" style="margin-top:20px;">Condition photos</div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+            @foreach($inspection->photos as $photo)
+                <a href="{{ route('admin.inspections.photo', [$inspection, $photo]) }}" target="_blank" rel="noopener">
+                    <img src="{{ route('admin.inspections.photo', [$inspection, $photo]) }}" alt="Inspection condition photo {{ $loop->iteration }}" style="width:140px;height:110px;object-fit:cover;border-radius:8px;">
+                </a>
+            @endforeach
+        </div>
+    @endif
     <div class="section-heading">Premises &amp; Handover Details</div>
     <div class="form-grid" style="margin-bottom: 16px;">
         <div>

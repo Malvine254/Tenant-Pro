@@ -51,6 +51,7 @@ class PaymentFragment : Fragment() {
             ?.takeIf { it.isNotEmpty() }
             ?: listOfNotNull(arguments?.getString("invoiceId")?.takeIf { it.isNotBlank() })
         val invoiceLabel = arguments?.getString("invoiceLabel") ?: ""
+        val invoiceBreakdown = arguments?.getString("invoiceBreakdown").orEmpty()
         val remainingAmount = arguments?.getFloat("remainingAmount") ?: 0f
 
         binding.tvInvoiceLabel.text = invoiceLabel
@@ -162,7 +163,14 @@ class PaymentFragment : Fragment() {
             val displayAmount = if (amount != null) amount.toKes() else remainingAmount.toDouble().toKes()
             MaterialAlertDialogBuilder(requireContext(), com.tenantpro.app.R.style.Theme_TenantPro_Dialog_Form)
                 .setTitle("Confirm M-Pesa Payment")
-                .setMessage("Send an STK prompt for $displayAmount to $phone?\n\nConfirm on your phone using your M-Pesa PIN.")
+                .setMessage(buildString {
+                    append("Bills: $invoiceLabel\n")
+                    if (invoiceBreakdown.isNotBlank()) append("$invoiceBreakdown\n")
+                    append("\nSelected balance: ${remainingAmount.toDouble().toKes()}")
+                    append("\nAmount to pay: $displayAmount")
+                    append("\nM-Pesa number: $phone")
+                    append("\n\nConfirm on your phone using your M-Pesa PIN.")
+                })
                 .setPositiveButton("Send prompt") { _, _ -> viewModel.pay(invoiceIds, normalizedPhone, amount) }
                 .setNegativeButton("Cancel", null)
                 .show()
