@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import com.tenantpro.app.data.api.ApiService
 import com.tenantpro.app.data.api.ApiResponseConverterFactory
 import com.tenantpro.app.data.api.AuthInterceptor
+import com.tenantpro.app.data.api.JsonAcceptInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -68,7 +69,7 @@ object NetworkModule {
         apiResponseConverterFactory: ApiResponseConverterFactory
     ): Retrofit = Retrofit.Builder()
         .baseUrl(BuildConfig.BASE_URL)
-        .client(okHttpClient)
+        .client(okHttpClient.newBuilder().addInterceptor(JsonAcceptInterceptor).build())
         .addConverterFactory(apiResponseConverterFactory)
         .build()
 

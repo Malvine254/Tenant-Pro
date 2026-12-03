@@ -37,6 +37,7 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -213,6 +214,7 @@ interface ApiService {
     @POST("maintenance/{id}/photos")
     suspend fun uploadMaintenancePhoto(@Path("id") id: String, @Part file: MultipartBody.Part): Response<PrivatePhoto>
 
+    @Headers("Accept: image/*")
     @GET("maintenance/{id}/photos/{photoId}")
     suspend fun getMaintenancePhoto(@Path("id") id: String, @Path("photoId") photoId: Long): Response<ResponseBody>
 
@@ -222,6 +224,7 @@ interface ApiService {
     @POST("inspections/{id}/response")
     suspend fun respondToInspection(@Path("id") id: String, @Body body: InspectionResponseRequest): Response<InspectionItem>
 
+    @Headers("Accept: image/*")
     @GET("inspections/{id}/photos/{photoId}")
     suspend fun getInspectionPhoto(@Path("id") id: String, @Path("photoId") photoId: Long): Response<ResponseBody>
 }

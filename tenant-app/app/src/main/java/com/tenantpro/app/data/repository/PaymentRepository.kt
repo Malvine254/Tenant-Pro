@@ -2,6 +2,7 @@ package com.tenantpro.app.data.repository
 
 import com.tenantpro.app.data.api.ApiService
 import com.tenantpro.app.data.api.ApiErrorMapper
+import com.tenantpro.app.data.api.extractApiList
 import com.tenantpro.app.data.local.CacheKeys
 import com.tenantpro.app.data.local.CachePolicy
 import com.tenantpro.app.data.local.SafeResponseCache
@@ -14,7 +15,6 @@ import com.tenantpro.app.data.model.PaymentStatusResponse
 import com.tenantpro.app.utils.Resource
 import com.tenantpro.app.utils.NetworkConnectivityObserver
 import com.google.gson.Gson
-import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.reflect.TypeToken
 import javax.inject.Inject
@@ -146,25 +146,7 @@ class PaymentRepository @Inject constructor(
     }
 
     private fun parsePayments(payload: JsonElement?): List<Payment> {
-        if (payload == null || payload.isJsonNull) return emptyList()
-
-        val paymentArray = when {
-            payload.isJsonArray -> payload.asJsonArray
-            payload.isJsonObject -> {
-                val obj = payload.asJsonObject
-                listOf("data", "payments", "items", "results")
-                    .firstNotNullOfOrNull { key ->
-                        obj.get(key)?.takeIf { it.isJsonArray }?.asJsonArray
-                    }
-                    ?: throw IllegalStateException(
-                        obj.get("message")?.asString
-                            ?: obj.get("error")?.asString
-                            ?: "Unexpected payment-history response from server"
-                    )
-            }
-            else -> JsonArray()
-        }
-
+        val paymentArray = extractApiList(payload, listOf("data", "payments", "items", "results"), "payment-history")
         return gson.fromJson(paymentArray, paymentListType)
     }
 

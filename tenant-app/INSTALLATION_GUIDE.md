@@ -87,9 +87,14 @@ cd tenant-pro/tenant-app
 - Extract the `tenant-app/` folder from the project archive
 - Navigate to that folder in your terminal
 
-### Step 2: Configure Backend IP
+### Step 2: Configure the Backend
 
-The app automatically detects your backend server. Run **one** of these scripts:
+The default online API is `https://app.starmaxltd.com/api/`. Release builds
+always use that address. Debug builds also use it unless `local.properties`
+sets a backend host/port or a different `backend.baseUrl`; remove those
+overrides when building an online APK.
+
+For local development, run **one** of these scripts:
 
 **Windows (PowerShell):**
 ```powershell
@@ -230,6 +235,14 @@ verification)
    - Public domain: `https://api.yourdomain.com/api/`
 3. If building from source, verify `local.properties` has the correct IP/hostname
 4. Restart the app (close and reopen)
+
+### JSON or "Expected BEGIN_OBJECT" Errors
+
+These errors can occur when a hosting verification page is returned instead of
+API data. Check that the installed app is the intended version and that
+`https://app.starmaxltd.com/api/health` returns JSON, including from the
+affected network. A hosting security challenge must be corrected at the
+hosting layer; older installed apps cannot process the HTML challenge.
 
 ### "Invalid Credentials" Error
 

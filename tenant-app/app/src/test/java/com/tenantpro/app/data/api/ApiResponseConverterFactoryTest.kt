@@ -3,6 +3,7 @@ package com.tenantpro.app.data.api
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonIOException
 import com.tenantpro.app.data.model.AppUpdateInfo
+import com.tenantpro.app.data.model.AuthResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -47,6 +48,22 @@ class ApiResponseConverterFactoryTest {
         assertEquals(
             "The server returned an invalid response. Please contact support.",
             ApiErrorMapper.fromThrowable(JsonIOException("JSON document was not fully consumed"))
+        )
+    }
+
+    @Test
+    fun `login response with a string instead of an object reports a server error`() {
+        val authConverter = ApiResponseConverterFactory(GsonBuilder().setLenient().create())
+            .responseBodyConverter(
+                AuthResponse::class.java,
+                emptyArray(),
+                Retrofit.Builder().baseUrl("https://example.com/").build()
+            )
+        val error = runCatching { authConverter.convert(""""unexpected response"""".toResponseBody()) }.exceptionOrNull()
+        assertTrue(error != null)
+        assertEquals(
+            "The server returned an invalid response. Please contact support.",
+            ApiErrorMapper.fromThrowable(error!!)
         )
     }
 }
